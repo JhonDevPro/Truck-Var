@@ -445,6 +445,8 @@ body {
     .cockpit-config.cockpit-config, .cockpit-analysis.cockpit-analysis, .cockpit-visual,
     .cockpit-config > .cockpit-scroll, .cockpit-analysis > .cockpit-scroll { height: auto; overflow: visible; }
     .cockpit-topbar, .cockpit-footer, .viewport-header button { display: none; }
+    #tube_share, #tube_share_url, #tube_share_status { display: none; }
+    #tube_fleet_details li { break-inside: avoid; }
     #three-container { height: 400px; }
     .viewport-diagrams { height: 220px; max-height: none; }
 }

@@ -1915,11 +1915,141 @@ function applyStackingPositions(loads, allocations) {
     });
 }
 
+function calculateMixedTubeFleet(config, batches) {
+    const errors = [];
+    if (![config.widthMm, config.heightMm, config.firstSleeperMm, config.layerSleeperMm, config.trailerCapacityT]
+        .every(Number.isFinite) || !(config.widthMm > 0) || !(config.heightMm > 0) ||
+        !(config.firstSleeperMm >= 0) || !(config.layerSleeperMm >= 0) ||
+        !(config.trailerCapacityT >= 0) || !Number.isSafeInteger(config.perRow) || config.perRow < 0) {
+        errors.push('Confira largura, altura, dormentes, capacidade e limite por fileira.');
+    }
+    if (!batches.length || batches.some(batch =>
+        !Number.isFinite(batch.diameterMm) || !(batch.diameterMm > 0) ||
+        !Number.isSafeInteger(batch.quantity) || batch.quantity <= 0 ||
+        (batch.weightKg !== null && (!Number.isFinite(batch.weightKg) || batch.weightKg < 0)))) {
+        errors.push('Informe diâmetro válido, quantidade inteira positiva e peso não negativo para cada lote.');
+    }
+    const total = batches.reduce((sum, batch) => sum + batch.quantity, 0);
+    if (!Number.isSafeInteger(total) || total > 100000) {
+        errors.push('O planejamento misto aceita até 100.000 tubos por operação.');
+    }
+    batches.forEach((batch, index) => {
+        if (batch.diameterMm > config.widthMm ||
+            config.firstSleeperMm + batch.diameterMm > config.heightMm) {
+            errors.push(`O lote ${index + 1} não cabe na largura ou altura da carreta.`);
+        }
+        if (batch.weightKg !== null && batch.weightKg > config.trailerCapacityT * 1000) {
+            errors.push(`Um tubo do lote ${index + 1} excede o limite de peso da carreta.`);
+        }
+    });
+    if (errors.length) return { trucks: [], errors, total };
+
+    const remaining = batches.map((batch, index) => ({ ...batch, index, remaining: batch.quantity }))
+        .sort((a, b) => b.diameterMm - a.diameterMm || a.index - b.index);
+    const trucks = [];
+    let next = 0;
+    while (next < remaining.length) {
+        const rows = [];
+        let weightKg = 0;
+        let unknownWeight = false;
+        let topMm = 0;
+        let firstRowCount = 0;
+        while (next < remaining.length) {
+            const bottomMm = rows.length ? topMm + config.layerSleeperMm : config.firstSleeperMm;
+            if (bottomMm + remaining[next].diameterMm > config.heightMm) break;
+            const maxCount = Math.min(config.perRow || Infinity,
+                config.arrangement === 'piramidal' && rows.length ? firstRowCount - rows.length : Infinity);
+            if (maxCount <= 0) break;
+            const items = [];
+            let widthMm = 0;
+            while (next < remaining.length && items.length < maxCount) {
+                const batch = remaining[next];
+                if (widthMm + batch.diameterMm > config.widthMm + 1e-8 ||
+                    (batch.weightKg !== null && weightKg + batch.weightKg > config.trailerCapacityT * 1000 + 1e-8)) break;
+                items.push({ diameterMm: batch.diameterMm, batchIndex: batch.index });
+                widthMm += batch.diameterMm;
+                if (batch.weightKg === null) unknownWeight = true;
+                else weightKg += batch.weightKg;
+                batch.remaining--;
+                if (!batch.remaining) next++;
+            }
+            if (!items.length) break;
+            if (!rows.length) firstRowCount = items.length;
+            const left = [];
+            const right = [];
+            items.forEach((item, index) => (index % 2 ? right : left).push(item));
+            const ordered = left.reverse().concat(right);
+            const heightMm = items[0].diameterMm;
+            topMm = bottomMm + heightMm;
+            rows.push({ items: ordered, widthMm, bottomMm, heightMm });
+        }
+        if (!rows.length) {
+            errors.push('Não foi possível acomodar os lotes restantes; revise os limites informados.');
+            return { trucks, errors, total };
+        }
+        trucks.push({
+            rows, loaded: rows.reduce((sum, row) => sum + row.items.length, 0),
+            stackHeightMm: topMm, widthOccupiedMm: rows.reduce((max, row) => Math.max(max, row.widthMm), 0),
+            weightT: unknownWeight ? null : weightKg / 1000, knownWeightT: weightKg / 1000
+        });
+    }
+    return { trucks, errors, total };
+}
+
+let mixedTubeCache = null;
+function getMixedTubeMetrics(tr) {
+    const rawBatches = getTubeBatchValues();
+    const batches = rawBatches.map(batch => ({
+        diameterMm: !(Number(batch.diameter) > 0) || Number(batch.outerDiameter) < 0
+            ? NaN
+            : Number(batch.outerDiameter) > 0 ? Number(batch.outerDiameter) :
+                Number(batch.diameter) * (batch.unit === 'in' ? 25.4 : 1),
+        quantity: Number(batch.quantity),
+        weightKg: batch.weight === '' ? null : Number(batch.weight)
+    }));
+    const requiredNumber = input => input.value === '' ? NaN : Number(input.value);
+    const config = {
+        widthMm: requiredNumber(tubeInputs.width), heightMm: requiredNumber(tubeInputs.height),
+        firstSleeperMm: requiredNumber(tubeInputs.firstSleeper), layerSleeperMm: requiredNumber(tubeInputs.layerSleeper),
+        trailerCapacityT: requiredNumber(tubeInputs.trailerCapacity),
+        perRow: tubeInputs.perRow.value === '' ? 0 :
+            (Number(tubeInputs.perRow.value) > 0 ? Number(tubeInputs.perRow.value) : NaN),
+        arrangement: tubeInputs.arrangement.value
+    };
+    const tubeLengthM = getTubeLengthForTrailer(tr);
+    const cacheKey = JSON.stringify([rawBatches, config, tubeLengthM]);
+    if (mixedTubeCache?.key === cacheKey) return mixedTubeCache.value;
+    const fleet = calculateMixedTubeFleet(config, batches);
+    const first = fleet.trucks[0];
+    const warnings = [...fleet.errors];
+    if (batches.some(batch => batch.weightKg === null)) {
+        warnings.push('Peso não informado em um ou mais lotes: o limite de peso não pode ser verificado integralmente.');
+    }
+    if (fleet.trucks.some(truck => truck.rows.some(row => row.items.some(item => item.diameterMm < row.heightMm)))) {
+        warnings.push('Fileiras mistas deixam folgas sob os dormentes; apoios adequados e estabilidade devem ser validados no veículo real.');
+    }
+    const value = {
+        ...config, mixed: true, batches, fleet: fleet.trucks, rows: first?.rows || [], warnings,
+        diameterMm: first?.rows[0]?.heightMm || 0,
+        tubeLengthM,
+        perRow: first?.rows[0]?.items.length || 0,
+        layers: first?.rows.length || 0, loadedLayers: first?.rows.length || 0,
+        loadedLayerCounts: first?.rows.map(row => row.items.length) || [],
+        maxCapacity: first?.loaded || 0, requestedLoad: first?.loaded || 0,
+        loaded: first?.loaded || 0, stackHeightMm: first?.stackHeightMm || 0,
+        widthOccupiedMm: first?.widthOccupiedMm || 0, weightT: first?.weightT ?? null,
+        totalToTransport: fleet.total, trips: fleet.errors.length ? null : fleet.trucks.length
+    };
+    mixedTubeCache = { key: cacheKey, value };
+    return value;
+}
+
 function getTubeMetrics(tr) {
     const readNumber = input => {
         const value = Number.parseFloat(input.value);
         return Number.isFinite(value) ? value : 0;
     };
+    if (document.getElementById('tube_mode').value === 'mixed') return getMixedTubeMetrics(tr);
     const nominalDiameter = readNumber(tubeInputs.diameter);
     const realDiameter = readNumber(tubeInputs.outerDiameter);
     const diameterMm = realDiameter > 0
@@ -2029,16 +2159,102 @@ function getTubeMetrics(tr) {
 
 function getTubePositions(tube, limit = Math.min(tube.loaded, 1200), centerXmm = 0) {
     const positions = [];
+    if (tube.mixed) {
+        for (const [layer, row] of tube.rows.entries()) {
+            let x = centerXmm - row.widthMm / 2;
+            for (const item of row.items) {
+                if (positions.length >= limit) return positions;
+                positions.push({ xMm: x + item.diameterMm / 2, layer, diameterMm: item.diameterMm,
+                    centerYMm: row.bottomMm + item.diameterMm / 2 });
+                x += item.diameterMm;
+            }
+        }
+        return positions;
+    }
     for (let layer = 0; layer < tube.loadedLayerCounts.length && positions.length < limit; layer++) {
         const count = Math.min(tube.loadedLayerCounts[layer], limit - positions.length);
         for (let index = 0; index < count && positions.length < limit; index++) {
             positions.push({
                 xMm: centerXmm + (index - (count - 1) / 2) * tube.diameterMm,
-                layer
+                layer,
+                diameterMm: tube.diameterMm,
+                centerYMm: tube.firstSleeperMm + tube.diameterMm / 2 +
+                    layer * (tube.diameterMm + tube.layerSleeperMm)
             });
         }
     }
     return positions;
+}
+
+function getTubeLashingContours(positions, scale, deckHeight, clearance) {
+    const samples = 32;
+    const points = [];
+    positions.forEach((position, index) => {
+        const previous = positions[index - 1];
+        const next = positions[index + 1];
+        if (previous && next && previous.layer === position.layer && next.layer === position.layer &&
+            previous.diameterMm === position.diameterMm && next.diameterMm === position.diameterMm) return;
+        const radius = (position.diameterMm / 2000 * scale + clearance) / Math.cos(Math.PI / samples);
+        const x = position.xMm / 1000 * scale;
+        const y = deckHeight + position.centerYMm / 1000 * scale;
+        for (let i = 0; i < samples; i++) {
+            const angle = i * Math.PI * 2 / samples;
+            points.push({ x: x + radius * Math.cos(angle), y: y + radius * Math.sin(angle) });
+        }
+    });
+    points.sort((a, b) => a.x - b.x || a.y - b.y);
+    const hull = (upper) => {
+        const result = [];
+        points.forEach(point => {
+            while (result.length >= 2) {
+                const a = result[result.length - 2];
+                const b = result[result.length - 1];
+                const cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+                if (upper ? cross < 0 : cross > 0) break;
+                result.pop();
+            }
+            result.push(point);
+        });
+        return result;
+    };
+    return { upper: hull(true), lower: hull(false) };
+}
+
+function getTubeLashingProfile(contours, leftAnchor, rightAnchor) {
+    const { upper, lower } = contours;
+    const minY = lower.reduce((min, point) => Math.min(min, point.y), Infinity);
+    const leftThreshold = minY + (lower[0].y - minY) * 0.3;
+    const rightThreshold = minY + (lower[lower.length - 1].y - minY) * 0.3;
+    const left = [];
+    const right = [];
+    for (const point of lower) {
+        left.push(point);
+        if (point.y <= leftThreshold) break;
+    }
+    for (let i = lower.length - 1; i >= 0; i--) {
+        right.push(lower[i]);
+        if (lower[i].y <= rightThreshold) break;
+    }
+    const profile = [];
+    [leftAnchor, ...left.reverse(), ...upper, ...right, rightAnchor].forEach(point => {
+        const last = profile[profile.length - 1];
+        if (!last || Math.hypot(point.x - last.x, point.y - last.y) > 1e-8) profile.push(point);
+    });
+    return profile;
+}
+
+function getTubeContourHeight(contour, x, upper) {
+    let height = upper ? -Infinity : Infinity;
+    for (let i = 1; i < contour.length; i++) {
+        const a = contour[i - 1];
+        const b = contour[i];
+        if (x < a.x - 1e-8 || x > b.x + 1e-8) continue;
+        const value = Math.abs(b.x - a.x) < 1e-8
+            ? (upper ? Math.max(a.y, b.y) : Math.min(a.y, b.y))
+            : a.y + (b.y - a.y) * Math.max(0, Math.min(1, (x - a.x) / (b.x - a.x)));
+        height = upper ? Math.max(height, value) : Math.min(height, value);
+    }
+    return height;
 }
 
 function positionLoadAllocations(tr, isCarreta, allocations) {
@@ -3729,7 +3945,12 @@ function renderTubeResults(tube) {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits
     });
-    tubeResults.diameter.textContent = tube.diameterMm > 0 ? `${format(tube.diameterMm, 1)} mm` : '—';
+    const details = document.getElementById('tube_fleet_details');
+    details.replaceChildren();
+    document.getElementById('tube_trips_label').textContent = tube.mixed ? 'Carretas necessárias' : 'Viagens estimadas';
+    tubeResults.diameter.textContent = tube.mixed
+        ? [...new Set(tube.batches.map(batch => batch.diameterMm))].map(value => `${format(value, 1)} mm`).join(', ')
+        : tube.diameterMm > 0 ? `${format(tube.diameterMm, 1)} mm` : '—';
     tubeResults.row.textContent = format(tube.perRow);
     tubeResults.layers.textContent = format(tube.layers);
     tubeResults.capacity.textContent = `${format(tube.maxCapacity)} tubos`;
@@ -3737,7 +3958,36 @@ function renderTubeResults(tube) {
     tubeResults.height.textContent = `${format(tube.stackHeightMm / 1000, 2)} m`;
     tubeResults.weight.textContent = tube.weightT === null ? 'Não informado' : `${format(tube.weightT, 2)} t`;
     tubeResults.trips.textContent = tube.trips === null ? '—' : format(tube.trips);
-    if (tube.trips === null) {
+    if (tube.mixed) {
+        tubeResults.capacity.textContent = 'Variável por composição';
+        const totalKnown = tube.fleet.reduce((sum, truck) => sum + truck.knownWeightT, 0);
+        const unknown = tube.fleet.some(truck => truck.weightT === null);
+        tubeResults.distribution.textContent = tube.trips === null
+            ? 'Planejamento incompleto; confira os avisos.'
+            : `${format(tube.trips)} ${tube.trips === 1 ? 'carreta' : 'carretas'} para ${format(tube.totalToTransport)} tubos; ` +
+                `${unknown ? 'peso informado' : 'peso total'}: ${format(totalKnown, 2)} t${unknown ? ' (incompleto)' : ''}`;
+        tube.fleet.forEach((truck, index) => {
+            const counts = new Map();
+            truck.rows.forEach(row => row.items.forEach(item => {
+                counts.set(item.batchIndex, (counts.get(item.batchIndex) || 0) + 1);
+            }));
+            const description = [...counts].map(([batchIndex, count]) =>
+                `${format(count)} × ${format(tube.batches[batchIndex].diameterMm, 1)} mm (lote ${batchIndex + 1})`).join(', ');
+            const item = document.createElement('li');
+            const rows = truck.rows.map((row, layer) => {
+                const byDiameter = new Map();
+                row.items.forEach(pipe => byDiameter.set(pipe.diameterMm, (byDiameter.get(pipe.diameterMm) || 0) + 1));
+                return `${layer + 1}ª: ${[...byDiameter].sort((a, b) => b[0] - a[0])
+                    .map(([diameter, count]) => `${format(count)} × ${format(diameter, 1)} mm`).join(' + ')}`;
+            }).join('; ');
+            item.textContent = `Carreta ${index + 1} (${format(truck.loaded)} tubos): ${description}; ${format(truck.stackHeightMm / 1000, 2)} m; ` +
+                (truck.weightT === null ? `peso incompleto (${format(truck.knownWeightT, 2)} t informado)` : `${format(truck.weightT, 2)} t`);
+            const rowDetails = document.createElement('div');
+            rowDetails.textContent = `Fileiras (base ao topo): ${rows}.`;
+            item.appendChild(rowDetails);
+            details.appendChild(item);
+        });
+    } else if (tube.trips === null) {
         tubeResults.distribution.textContent = '—';
     } else {
         const fullTrips = Math.floor(tube.totalToTransport / tube.loaded);
@@ -5162,8 +5412,8 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         ? { loads: [] }
         : getLoadSequenceMetrics(tr,isCarreta);
 
-    function lashingRibbon(curve, width, material, group, widthX = 0, widthZ = 1) {
-        const points = curve.getPoints(16);
+    function lashingRibbon(curve, width, material, group, widthX = 0, widthZ = 1, profilePoints = null) {
+        const points = profilePoints || curve.getPoints(16);
         const vertices = [];
         const indices = [];
         points.forEach((point, index) => {
@@ -6043,7 +6293,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     if (activeCargaTab === 'tubos') {
         const tube = getTubeMetrics(tr);
         const loadCenterX = getLoadAreaCenterX(tr);
-        const tubePositions = getTubePositions(tube, Math.min(tube.loaded, 1200), loadCenterX * 1000);
+        const tubePositions = getTubePositions(tube, tube.mixed ? tube.loaded : Math.min(tube.loaded, 1200), loadCenterX * 1000);
         if (tubePositions.length && tube.tubeLengthM > 0) {
             const diameter = tube.diameterMm / 1000 * S;
             const radius = diameter / 2;
@@ -6055,18 +6305,17 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             const pipeGeometry = new THREE.CylinderGeometry(radius, radius, length, 16, 1, false);
             const pipeMesh = new THREE.InstancedMesh(pipeGeometry, pipeMaterial, tubePositions.length);
             const pipeQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
-            const unitScale = new THREE.Vector3(1, 1, 1);
             const matrixObject = new THREE.Object3D();
 
             tubePositions.forEach((position, index) => {
                 matrixObject.position.set(
                     position.xMm / 1000 * S,
-                    deckHeight + (tube.firstSleeperMm + tube.diameterMm / 2 +
-                        position.layer * (tube.diameterMm + tube.layerSleeperMm)) / 1000 * S,
+                    deckHeight + position.centerYMm / 1000 * S,
                     centerZ
                 );
                 matrixObject.quaternion.copy(pipeQuaternion);
-                matrixObject.scale.copy(unitScale);
+                const pipeScale = position.diameterMm / tube.diameterMm;
+                matrixObject.scale.set(pipeScale, 1, pipeScale);
                 matrixObject.updateMatrix();
                 pipeMesh.setMatrixAt(index, matrixObject.matrix);
             });
@@ -6078,8 +6327,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             const endGeometry = new THREE.TorusGeometry(radius * 0.9, Math.max(radius * 0.07, 0.015 * S), 6, 16);
             const endMesh = new THREE.InstancedMesh(endGeometry, endMaterial, tubePositions.length * 2);
             tubePositions.forEach((position, index) => {
-                const centerY = deckHeight + (tube.firstSleeperMm + tube.diameterMm / 2 +
-                    position.layer * (tube.diameterMm + tube.layerSleeperMm)) / 1000 * S;
+                const centerY = deckHeight + position.centerYMm / 1000 * S;
                 [-1, 1].forEach((side, endIndex) => {
                     matrixObject.position.set(
                         position.xMm / 1000 * S,
@@ -6087,7 +6335,8 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                         centerZ + side * (length / 2 - 0.015 * S)
                     );
                     matrixObject.quaternion.identity();
-                    matrixObject.scale.copy(unitScale);
+                    const pipeScale = position.diameterMm / tube.diameterMm;
+                    matrixObject.scale.set(pipeScale, pipeScale, 1);
                     matrixObject.updateMatrix();
                     endMesh.setMatrixAt(index * 2 + endIndex, matrixObject.matrix);
                 });
@@ -6104,6 +6353,8 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                 const supportHeight = (layer === 0 ? tube.firstSleeperMm : tube.layerSleeperMm) / 1000 * S;
                 const supportY = layer === 0
                     ? deckHeight + supportHeight / 2
+                    : tube.mixed
+                    ? deckHeight + (tube.rows[layer].bottomMm - tube.layerSleeperMm / 2) / 1000 * S
                     : deckHeight + (tube.firstSleeperMm + layer * tube.diameterMm +
                         (layer - 0.5) * tube.layerSleeperMm) / 1000 * S;
                 for (let support = 0; support < supportCount; support++) {
@@ -6126,68 +6377,56 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             if (tubeStrappingEnabled) {
                 const strapMaterial = mat(0xf59e0b, 0.45, 0.12);
                 strapMaterial.side = THREE.DoubleSide;
-                const bundleHeight = tube.stackHeightMm / 1000 * S;
                 const strapPositions = [-0.39, -0.13, 0.13, 0.39];
                 const strapRadius = 0.025 * S;
-                const outline = [];
-                const samples = 24;
-                const outsideRadius = (radius + strapRadius + 0.015 * S) / Math.cos(Math.PI / samples);
-                tubePositions.forEach(position => {
-                    const x = position.xMm / 1000 * S;
-                    const y = deckHeight + (tube.firstSleeperMm + tube.diameterMm / 2 +
-                        position.layer * (tube.diameterMm + tube.layerSleeperMm)) / 1000 * S;
-                    for (let i = 0; i < samples; i++) {
-                        const angle = i * Math.PI * 2 / samples;
-                        outline.push({ x: x + outsideRadius * Math.cos(angle), y: y + outsideRadius * Math.sin(angle) });
-                    }
-                });
-                outline.sort((a, b) => a.x - b.x || a.y - b.y);
-                const upper = [];
-                outline.forEach(point => {
-                    while (upper.length >= 2) {
-                        const a = upper[upper.length - 2];
-                        const b = upper[upper.length - 1];
-                        if ((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x) < 0) break;
-                        upper.pop();
-                    }
-                    upper.push(point);
-                });
+                const contours = getTubeLashingContours(tubePositions, S, deckHeight, strapRadius + 0.015 * S);
+                const leftAnchor = {
+                    x: Math.min(loadCenterX * S - wT / 2 + 0.12 * S, contours.upper[0].x),
+                    y: deckHeight + 0.06 * S
+                };
+                const rightAnchor = {
+                    x: Math.max(loadCenterX * S + wT / 2 - 0.12 * S, contours.upper[contours.upper.length - 1].x),
+                    y: deckHeight + 0.06 * S
+                };
+                const profile = getTubeLashingProfile(contours, leftAnchor, rightAnchor);
 
                 strapPositions.forEach(position => {
                     const strapZ = centerZ + position * Math.min(length, mL * 0.92);
-                    const points = [
-                        new THREE.Vector3(loadCenterX * S - wT / 2, deckHeight + 0.08 * S, strapZ),
-                        ...upper.map(point => new THREE.Vector3(point.x, point.y, strapZ)),
-                        new THREE.Vector3(loadCenterX * S + wT / 2, deckHeight + 0.08 * S, strapZ)
-                    ];
+                    const points = profile.map(point => new THREE.Vector3(point.x, point.y, strapZ));
                     const strapCurve = new THREE.CurvePath();
                     for (let i = 1; i < points.length; i++) strapCurve.add(new THREE.LineCurve3(points[i - 1], points[i]));
-                    const strap = lashingRibbon(strapCurve, 0.05 * S, strapMaterial, loadGroup);
+                    const strap = lashingRibbon(strapCurve, 0.05 * S, strapMaterial, loadGroup, 0, 1, points);
                     strap.castShadow = true;
                 });
 
                 const netMaterial = mat(0xf97316, 0.65, 0.08);
                 const netPitch = 0.34 * S;
-                const netHeight = bundleHeight + 0.12 * S;
                 const netSegments = [];
                 const netRopeRadius = 0.012 * S;
-                const hasSideboards = inputs.tampas.value === 'com' ||
-                    tr.tipo === 'sider' || tr.tipo === 'carreta_bau';
-                const sideboardThickness = 0.03 * S;
-                const netWidth = tube.widthOccupiedMm / 1000 * S + 0.14 * S;
-                const insideHalfWidth = hasSideboards
-                    ? Math.max(0, wT / 2 - sideboardThickness - netRopeRadius - 0.01 * S)
-                    : netWidth / 2;
-                const visibleNetWidth = Math.min(netWidth, insideHalfWidth * 2);
-                const netColumns = Math.max(4, Math.min(20, Math.ceil(visibleNetWidth / netPitch)));
-                const netRows = Math.max(3, Math.min(14, Math.ceil(netHeight / netPitch)));
+                const minX = contours.upper[0].x;
+                const maxX = contours.upper[contours.upper.length - 1].x;
+                const netColumns = Math.max(16, Math.min(80, Math.ceil((maxX - minX) / netPitch)));
+                const netRows = Math.max(4, Math.min(24, Math.ceil(tube.stackHeightMm / 1000 * S / netPitch)));
+                const faceProfile = Array.from({ length: netColumns + 1 }, (_, column) => {
+                    const x = minX + column / netColumns * (maxX - minX);
+                    return { x, bottom: getTubeContourHeight(contours.lower, x, false),
+                        top: getTubeContourHeight(contours.upper, x, true) };
+                });
+                const flapProfile = [profile[0]];
+                for (let i = 1; i < profile.length; i++) {
+                    const a = profile[i - 1];
+                    const b = profile[i];
+                    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / netPitch));
+                    for (let step = 1; step <= steps; step++) {
+                        flapProfile.push({ x: a.x + (b.x - a.x) * step / steps, y: a.y + (b.y - a.y) * step / steps });
+                    }
+                }
 
                 function addDrapedNet(pointAt, columns, rows) {
-                    const point = (column, row) => pointAt(
-                        column / columns,
-                        row / rows
-                    );
-                    const connect = (start, end) => netSegments.push([start, end]);
+                    const point = (column, row) => pointAt(column, row / rows);
+                    const connect = (start, end) => {
+                        if (start.distanceToSquared(end) > 1e-12) netSegments.push([start, end]);
+                    };
 
                     for (let row = 0; row <= rows; row++) {
                         for (let column = 0; column < columns; column++) {
@@ -6210,100 +6449,24 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
                 [-1, 1].forEach(end => {
                     const endZ = centerZ + end * length / 2;
-                    const halfNetWidth = netWidth / 2;
                     const flapLength = Math.min(0.9 * S, length * 0.12);
-                    const bottomY = deckHeight + 0.04 * S;
-                    const topY = deckHeight + bundleHeight + 0.04 * S;
-
-                    if (hasSideboards) {
-                        const endboardZ = end > 0
-                            ? shiftZ - sideboardThickness / 2
-                            : shiftZ - mL + sideboardThickness / 2;
-                        const insideEndZ = endboardZ -
-                            end * (sideboardThickness / 2 + netRopeRadius + 0.01 * S);
-                        const endGap = Math.max(0, Math.abs(insideEndZ - endZ) - netRopeRadius * 1.5);
-                        const endGapRows = Math.max(4, Math.ceil(endGap / netPitch));
-                        const insideSideX = insideHalfWidth;
-
-                        addDrapedNet((u, v) => {
-                            const x = -insideHalfWidth + u * visibleNetWidth;
-                            const z = endZ + end * v * endGap;
-                            const sag = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.08 * S;
-                            return new THREE.Vector3(x, topY - sag, z);
-                        }, netColumns, endGapRows);
-
-                        addDrapedNet((u, v) => {
-                            const x = -insideHalfWidth + u * visibleNetWidth;
-                            const y = bottomY + v * bundleHeight;
-                            const drape = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.06 * S;
-                            return new THREE.Vector3(x, y, insideEndZ - end * drape);
-                        }, netColumns, netRows);
-
-                        [-1, 1].forEach(side => {
-                            const sideSpan = Math.min(Math.abs(insideEndZ - endZ), flapLength);
-                            addDrapedNet((u, v) => {
-                                const xDrape = Math.sin(u * Math.PI) * 0.035 * S;
-                                return new THREE.Vector3(
-                                    side * (insideSideX - xDrape),
-                                    bottomY + v * bundleHeight,
-                                    insideEndZ - end * u * sideSpan
-                                );
-                            }, Math.max(4, Math.ceil(sideSpan / netPitch)), netRows);
-                        });
-                        return;
-                    }
-
-                    addDrapedNet((u, v) => {
-                        const x = -halfNetWidth + u * netWidth;
-                        const y = bottomY + v * bundleHeight;
-                        const bulge = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.1 * S;
-                        return new THREE.Vector3(
-                            x,
-                            y,
-                            endZ + end * (0.08 * S + (1 - v) * 0.12 * S + bulge)
-                        );
+                    const frontZ = endZ + end * 0.04 * S;
+                    addDrapedNet((column, v) => {
+                        const point = faceProfile[column];
+                        return new THREE.Vector3(point.x, point.bottom + (point.top - point.bottom) * v, frontZ);
                     }, netColumns, netRows);
 
-                    addDrapedNet((u, v) => {
-                        const x = -halfNetWidth + u * netWidth;
-                        const drape = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.08 * S;
-                        return new THREE.Vector3(
-                            x,
-                            topY - drape,
-                            endZ + end * 0.08 * S - end * v * flapLength
-                        );
-                    }, netColumns, Math.max(4, Math.ceil(flapLength / netPitch)));
+                    addDrapedNet((column, v) => {
+                        const point = flapProfile[column];
+                        return new THREE.Vector3(point.x, point.y, frontZ - end * v * (flapLength + 0.04 * S));
+                    }, flapProfile.length - 1, Math.max(4, Math.ceil(flapLength / netPitch)));
 
-                    [-1, 1].forEach(side => {
-                        addDrapedNet((u, v) => {
-                            const drape = Math.sin(u * Math.PI) * 0.07 * S;
-                            return new THREE.Vector3(
-                                side * (halfNetWidth + drape),
-                                bottomY + v * bundleHeight,
-                                endZ + end * (0.08 * S + (1 - v) * 0.12 * S) - end * u * flapLength
-                            );
-                        }, Math.max(4, Math.ceil(flapLength / netPitch)), netRows);
-
-                        const anchor = new THREE.Vector3(
-                            side * (tr.w * S / 2 - 0.12 * S),
-                            deckHeight + 0.06 * S,
-                            endZ - end * Math.min(1.45 * S, length * 0.2)
-                        );
-                        const tiePoints = [
-                            new THREE.Vector3(side * halfNetWidth, bottomY + bundleHeight * 0.62, endZ + end * 0.12 * S),
-                            new THREE.Vector3(side * (halfNetWidth + 0.09 * S), bottomY + bundleHeight * 0.3, endZ + end * 0.08 * S),
-                            anchor
-                        ];
-                        const tieCurve = new THREE.CatmullRomCurve3(tiePoints);
-                        const tie = mesh(
-                            new THREE.TubeGeometry(tieCurve, 16, 0.018 * S, 6, false),
-                            strapMaterial,
-                            0,
-                            0,
-                            0,
-                            loadGroup
-                        );
-                        tie.castShadow = true;
+                    [leftAnchor, rightAnchor].forEach((anchor, index) => {
+                        const sidePoint = index === 0 ? profile[1] : profile[profile.length - 2];
+                        netSegments.push([
+                            new THREE.Vector3(sidePoint.x, sidePoint.y, frontZ),
+                            new THREE.Vector3(anchor.x, anchor.y, endZ - end * Math.min(1.45 * S, length * 0.2))
+                        ]);
                     });
                 });
 
@@ -6387,30 +6550,41 @@ function drawTubeSide2D(ctx, canvas, tr, pos, isCarreta) {
     }
 
     if (tube.loaded > 0) {
-        const diameter = tube.diameterMm / 1000 * scale;
         tube.loadedLayerCounts.forEach((count, layer) => {
             if (count === 0) return;
-            const y = deckY - (tube.firstSleeperMm / 1000 + tube.diameterMm / 1000 +
-                layer * (tube.diameterMm + tube.layerSleeperMm) / 1000) * scale;
-            const gradient = ctx.createLinearGradient(0, y, 0, y + diameter);
-            gradient.addColorStop(0, '#d7e0e7');
-            gradient.addColorStop(0.45, '#778895');
-            gradient.addColorStop(1, '#34434f');
-            ctx.fillStyle = gradient;
-            ctx.strokeStyle = '#26323b';
-            const pipeHeight = Math.max(2, diameter);
-            const radius = Math.min(pipeHeight / 2, 8);
-            ctx.beginPath();
-            ctx.roundRect(loadX, y, loadWidth, pipeHeight, radius);
-            ctx.fill();
-            ctx.stroke();
+            const row = tube.mixed ? tube.rows[layer] : {
+                bottomMm: tube.firstSleeperMm + layer * (tube.diameterMm + tube.layerSleeperMm),
+                items: [{ diameterMm: tube.diameterMm }]
+            };
+            const diameters = [...new Set(row.items.map(item => item.diameterMm))].sort((a, b) => b - a);
+            diameters.forEach(diameterMm => {
+                const diameter = diameterMm / 1000 * scale;
+                const y = deckY - (row.bottomMm + diameterMm) / 1000 * scale;
+                const gradient = ctx.createLinearGradient(0, y, 0, y + diameter);
+                gradient.addColorStop(0, '#d7e0e7');
+                gradient.addColorStop(0.45, '#778895');
+                gradient.addColorStop(1, '#34434f');
+                ctx.fillStyle = gradient;
+                ctx.strokeStyle = '#26323b';
+                const pipeHeight = Math.max(2, diameter);
+                ctx.beginPath();
+                ctx.roundRect(loadX, y, loadWidth, pipeHeight, Math.min(pipeHeight / 2, 8));
+                ctx.fill();
+                ctx.stroke();
+            });
         });
 
         ctx.fillStyle = '#80552f';
-        for (let support = 0; support < 3; support++) {
-            const x = loadX + loadWidth * (0.15 + support * 0.35);
-            ctx.fillRect(x - 2, deckY - tube.firstSleeperMm / 1000 * scale, 4,
-                Math.max(2, tube.firstSleeperMm / 1000 * scale));
+        for (let layer = 0; layer < tube.loadedLayers; layer++) {
+            const height = layer ? tube.layerSleeperMm : tube.firstSleeperMm;
+            const bottom = layer
+                ? (tube.mixed ? tube.rows[layer].bottomMm - height :
+                    tube.firstSleeperMm + layer * tube.diameterMm + (layer - 1) * tube.layerSleeperMm)
+                : 0;
+            for (let support = 0; support < 3; support++) {
+                const x = loadX + loadWidth * (0.15 + support * 0.35);
+                ctx.fillRect(x - 2, deckY - (bottom + height) / 1000 * scale, 4, Math.max(2, height / 1000 * scale));
+            }
         }
         ctx.fillStyle = '#1e293b';
         ctx.font = 'bold 10px Arial';
@@ -6435,40 +6609,60 @@ function drawTubeRear2D(ctx, canvas, tr, pos, isCarreta) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const tube = getTubeMetrics(tr);
+    let last = null;
+    if (tube.mixed && tube.fleet.length > 1) {
+        const truck = tube.fleet[tube.fleet.length - 1];
+        const firstItems = JSON.stringify(tube.rows.map(row => row.items));
+        if (truck.loaded !== tube.loaded || JSON.stringify(truck.rows.map(row => row.items)) !== firstItems) {
+            last = { ...tube, ...truck, loadedLayers: truck.rows.length,
+                loadedLayerCounts: truck.rows.map(row => row.items.length) };
+        }
+    } else if (!tube.mixed && tube.trips > 1 && tube.totalToTransport % tube.loaded) {
+        const loaded = tube.totalToTransport % tube.loaded;
+        let remaining = loaded;
+        const counts = tube.layerCounts.map(count => {
+            const amount = Math.min(remaining, count);
+            remaining -= amount;
+            return amount;
+        });
+        last = { ...tube, loaded, loadedLayerCounts: counts, loadedLayers: counts.filter(Boolean).length };
+    }
     const deckHeight = tr.h;
     const maxWidth = Math.max(tr.w, tube.widthMm / 1000);
     const maxHeight = Math.max(2, tube.heightMm / 1000 + 0.4);
-    const scale = Math.min((canvas.width - 36) / maxWidth, (canvas.height - 28) / maxHeight);
-    const centerX = canvas.width / 2;
+    const scale = Math.min((canvas.width / (last ? 2 : 1) - 36) / maxWidth, (canvas.height - 40) / maxHeight);
     const groundY = canvas.height - 14;
     const trailerWidth = tr.w * scale;
     const deckY = groundY - 0.28 * scale;
-    const boardHeight = Math.max(2, tube.firstSleeperMm / 1000 * scale);
-
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(centerX - trailerWidth / 2, deckY, trailerWidth, Math.max(4, 0.16 * scale));
-    ctx.fillStyle = '#80552f';
-    ctx.fillRect(centerX + getLoadAreaCenterX(tr) * scale -
-        Math.min(trailerWidth, tube.widthOccupiedMm * scale / 1000) / 2,
-        deckY - boardHeight, Math.min(trailerWidth, tube.widthOccupiedMm * scale / 1000), boardHeight);
-
-    const legalHeight = Math.min(tube.heightMm / 1000, 4.4 - deckHeight);
-    ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.moveTo(8, deckY - legalHeight * scale);
-    ctx.lineTo(canvas.width - 8, deckY - legalHeight * scale);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (tube.loaded > 0 && tube.diameterMm > 0) {
-        const pipeRadius = tube.diameterMm / 2000 * scale;
+    function drawSection(section, centerX, label) {
+        const boardHeight = Math.max(2, section.firstSleeperMm / 1000 * scale);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(centerX - trailerWidth / 2, deckY, trailerWidth, Math.max(4, 0.16 * scale));
+        ctx.fillStyle = '#80552f';
+        ctx.fillRect(centerX + getLoadAreaCenterX(tr) * scale -
+            Math.min(trailerWidth, section.widthOccupiedMm * scale / 1000) / 2,
+            deckY - boardHeight, Math.min(trailerWidth, section.widthOccupiedMm * scale / 1000), boardHeight);
+        const legalHeight = Math.min(section.heightMm / 1000, 4.4 - deckHeight);
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(centerX - trailerWidth / 2, deckY - legalHeight * scale);
+        ctx.lineTo(centerX + trailerWidth / 2, deckY - legalHeight * scale);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (label) {
+            ctx.fillStyle = '#1e293b';
+            ctx.font = 'bold 10px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, centerX, 10);
+        }
+        if (!(section.loaded > 0 && section.diameterMm > 0)) return;
         const loadCenterX = getLoadAreaCenterX(tr);
-        const positions = getTubePositions(tube, Math.min(tube.loaded, 500), loadCenterX * 1000);
+        const positions = getTubePositions(section, section.mixed ? section.loaded : Math.min(section.loaded, 500), loadCenterX * 1000);
         positions.forEach(position => {
+            const pipeRadius = position.diameterMm / 2000 * scale;
             const x = centerX + position.xMm / 1000 * scale;
-            const y = deckY - (tube.firstSleeperMm / 1000 + tube.diameterMm / 2000 +
-                position.layer * (tube.diameterMm + tube.layerSleeperMm) / 1000) * scale;
+            const y = deckY - position.centerYMm / 1000 * scale;
             const gradient = ctx.createLinearGradient(x - pipeRadius, y - pipeRadius, x + pipeRadius, y + pipeRadius);
             gradient.addColorStop(0, '#e2e8f0');
             gradient.addColorStop(0.55, '#8b9aa6');
@@ -6482,22 +6676,24 @@ function drawTubeRear2D(ctx, canvas, tr, pos, isCarreta) {
             ctx.stroke();
         });
 
-        for (let layer = 1; layer < tube.loadedLayers; layer++) {
-            const y = deckY - (tube.firstSleeperMm / 1000 + layer * tube.diameterMm / 1000 +
-                (layer - 1) * tube.layerSleeperMm / 1000) * scale;
+        for (let layer = 1; layer < section.loadedLayers; layer++) {
+            const bottom = section.mixed ? section.rows[layer].bottomMm - section.layerSleeperMm :
+                section.firstSleeperMm + layer * section.diameterMm + (layer - 1) * section.layerSleeperMm;
+            const y = deckY - (bottom + section.layerSleeperMm) / 1000 * scale;
             ctx.fillStyle = '#80552f';
-            ctx.fillRect(centerX + loadCenterX * scale - Math.min(trailerWidth, tube.widthOccupiedMm * scale / 1000) / 2,
-                y - Math.max(2, tube.layerSleeperMm / 1000 * scale) / 2,
-                Math.min(trailerWidth, tube.widthOccupiedMm * scale / 1000),
-                Math.max(2, tube.layerSleeperMm / 1000 * scale));
+            ctx.fillRect(centerX + loadCenterX * scale - Math.min(trailerWidth, section.widthOccupiedMm * scale / 1000) / 2,
+                y, Math.min(trailerWidth, section.widthOccupiedMm * scale / 1000),
+                Math.max(2, section.layerSleeperMm / 1000 * scale));
         }
-        if (tube.loaded > positions.length) {
+        if (section.loaded > positions.length) {
             ctx.fillStyle = '#475569';
             ctx.font = '10px Arial';
             ctx.textAlign = 'center';
-            ctx.fillText(`Vista parcial: ${positions.length} de ${tube.loaded} tubos`, centerX, canvas.height - 2);
+            ctx.fillText(`Vista parcial: ${positions.length} de ${section.loaded} tubos`, centerX, canvas.height - 2);
         }
     }
+    drawSection(tube, canvas.width * (last ? 0.25 : 0.5), last ? 'Primeira carreta' : '');
+    if (last) drawSection(last, canvas.width * 0.75, 'Última carreta');
 }
 
 function drawCargoRect(ctx, x, y, w, h, carga) {
@@ -7017,6 +7213,63 @@ function setCargaTab(tab) {
 document.getElementById('tab_cargas').addEventListener('click', () => setCargaTab('cargas'));
 document.getElementById('tab_gerais').addEventListener('click', () => setCargaTab('gerais'));
 document.getElementById('tab_tubos').addEventListener('click', () => setCargaTab('tubos'));
+const tubeMode = document.getElementById('tube_mode');
+const tubeBatches = document.getElementById('tube_batches');
+
+function getTubeBatchValues() {
+    return [...tubeBatches.children].map(row => Object.fromEntries(
+        [...row.querySelectorAll('[data-tube-field]')].map(input => [input.dataset.tubeField, input.value])
+    ));
+}
+
+function addTubeBatch(values = {}) {
+    const row = document.createElement('fieldset');
+    row.className = 'grid grid-cols-2 gap-2 rounded-md border border-blue-200 p-2';
+    row.innerHTML = `<legend class="text-xs font-bold text-blue-900">Tipo de tubo</legend>
+        <label class="text-[10px] font-semibold">Diâmetro<input data-tube-field="diameter" type="number" min="0.1" step="0.1" class="tube-input"></label>
+        <label class="text-[10px] font-semibold">Unidade<select data-tube-field="unit" class="tube-input"><option value="in">Polegadas</option><option value="mm">Milímetros</option></select></label>
+        <label class="col-span-2 text-[10px] font-semibold">Diâmetro externo real (mm, opcional)<input data-tube-field="outerDiameter" type="number" min="0" step="0.1" class="tube-input"></label>
+        <label class="text-[10px] font-semibold">Quantidade total<input data-tube-field="quantity" type="number" min="1" step="1" class="tube-input"></label>
+        <label class="text-[10px] font-semibold">Peso unitário (kg, opcional)<input data-tube-field="weight" type="number" min="0" step="0.1" class="tube-input"></label>
+        <button type="button" class="col-span-2 text-left text-xs font-semibold text-red-700">Remover tipo de tubo</button>`;
+    row.querySelectorAll('[data-tube-field]').forEach(input => {
+        if (values[input.dataset.tubeField] !== undefined) input.value = String(values[input.dataset.tubeField]);
+    });
+    row.querySelector('button').addEventListener('click', () => {
+        row.remove();
+        document.getElementById('tube_batch_status').textContent = '';
+        analyzeAndDraw();
+    });
+    tubeBatches.appendChild(row);
+}
+
+function setTubeMode(mode) {
+    tubeMode.value = mode;
+    document.getElementById('tube_mixed_form').classList.toggle('hidden', mode !== 'mixed');
+    document.querySelectorAll('.tube-single-field').forEach(field => field.classList.toggle('hidden', mode === 'mixed'));
+}
+
+addTubeBatch({ diameter: '10', unit: 'in', quantity: '1' });
+tubeMode.addEventListener('change', () => {
+    setTubeMode(tubeMode.value);
+    analyzeAndDraw();
+});
+document.getElementById('tube_add_batch').addEventListener('click', () => {
+    if (tubeBatches.children.length >= 1000) {
+        document.getElementById('tube_batch_status').textContent = 'O planejamento aceita até 1.000 tipos de tubo.';
+        return;
+    }
+    addTubeBatch();
+    analyzeAndDraw();
+});
+tubeBatches.addEventListener('input', () => {
+    window.clearTimeout(tubeInputUpdateTimer);
+    tubeInputUpdateTimer = window.setTimeout(analyzeAndDraw, 150);
+});
+tubeBatches.addEventListener('change', () => {
+    window.clearTimeout(tubeInputUpdateTimer);
+    analyzeAndDraw();
+});
 document.getElementById('tube_strapping_on').addEventListener('click', () => {
     tubeStrappingEnabled = true;
     document.getElementById('tube_strapping_on').className = 'load-tab load-tab-active';
@@ -7043,6 +7296,60 @@ Object.values(tubeInputs).forEach(input => {
         analyzeAndDraw();
     });
 });
+
+document.getElementById('tube_share').addEventListener('click', async () => {
+    const data = {
+        version: 1, trailer: getActiveTrailerId(), mode: tubeMode.value,
+        inputs: Object.fromEntries(Object.entries(tubeInputs).map(([key, input]) => [key, input.value])),
+        batches: getTubeBatchValues(), strapping: tubeStrappingEnabled
+    };
+    const url = new URL(window.location.href);
+    url.hash = new URLSearchParams({ tubos: JSON.stringify(data) }).toString();
+    const output = document.getElementById('tube_share_url');
+    const status = document.getElementById('tube_share_status');
+    output.value = url.href;
+    output.classList.remove('hidden');
+    output.select();
+    try {
+        if (!navigator.clipboard) throw new Error('Área de transferência indisponível.');
+        await navigator.clipboard.writeText(url.href);
+        status.textContent = 'Link copiado. Quem receber terá acesso aos parâmetros dos tubos.';
+    } catch (error) {
+        status.textContent = 'Não foi possível copiar automaticamente; copie o link selecionado.';
+    }
+});
+
+function restoreSharedTubes() {
+    const encoded = new URLSearchParams(window.location.hash.slice(1)).get('tubos');
+    if (!encoded) return;
+    try {
+        const data = JSON.parse(encoded);
+        if (!data || data.version !== 1 || !TUBE_TRAILER_IDS.has(data.trailer) ||
+            !['single', 'mixed'].includes(data.mode) || !data.inputs ||
+            !Array.isArray(data.batches) || data.batches.length > 1000 ||
+            data.batches.some(batch => !batch || !['in', 'mm'].includes(batch.unit) ||
+                ['diameter', 'outerDiameter', 'quantity', 'weight'].some(key => typeof batch[key] !== 'string')) ||
+            Object.keys(tubeInputs).some(key => typeof data.inputs[key] !== 'string')) {
+            throw new Error('Dados de tubos inválidos.');
+        }
+        inputs.placa_carreta.value = data.trailer;
+        inputs.placa_prancha.value = '';
+        inputs.placa_caminhao.value = '';
+        setCargaTab('tubos');
+        updateTrailerInfo();
+        Object.entries(tubeInputs).forEach(([key, input]) => { input.value = data.inputs[key]; });
+        tubeBatches.replaceChildren();
+        data.batches.forEach(addTubeBatch);
+        setTubeMode(data.mode);
+        tubeStrappingEnabled = data.strapping !== false;
+        document.getElementById(tubeStrappingEnabled ? 'tube_strapping_on' : 'tube_strapping_off').click();
+        document.getElementById('tube_share_status').textContent = 'Parâmetros dos tubos carregados do link.';
+    } catch (error) {
+        console.error('Não foi possível abrir o link dos tubos:', error);
+        document.getElementById('tube_share_status').textContent = 'Não foi possível abrir o link dos tubos: dados inválidos.';
+        setCargaTab('tubos');
+    }
+}
 
 function setSupabaseStatus(message, isError = false) {
     const status = document.getElementById('supabase_status');
@@ -7150,6 +7457,8 @@ function capturePlanState() {
         tubes: Object.fromEntries(
             Object.entries(tubeInputs).map(([key, input]) => [key, input.value])
         ),
+        tubeMode: tubeMode.value,
+        tubeBatches: getTubeBatchValues(),
         tubeStrappingEnabled,
         cargoTrailerSelectionBeforeTubes: cargoTrailerSelectionBeforeTubes
             ? { ...cargoTrailerSelectionBeforeTubes }
@@ -7163,6 +7472,12 @@ function validatePlanState(state) {
     }
     if (!state.trailer || !state.cargo || !Array.isArray(state.cargo.items) || !state.tubes) {
         throw new Error('Este planejamento está incompleto ou inválido.');
+    }
+    if ((state.tubeMode !== undefined && !['single', 'mixed'].includes(state.tubeMode)) ||
+        (state.tubeBatches !== undefined && (!Array.isArray(state.tubeBatches) || state.tubeBatches.length > 1000 ||
+            state.tubeBatches.some(batch => !batch || !['in', 'mm'].includes(batch.unit) ||
+                ['diameter', 'outerDiameter', 'quantity', 'weight'].some(key => typeof batch[key] !== 'string'))))) {
+        throw new Error('Este planejamento contém lotes de tubos inválidos.');
     }
     if (state.cargo.items.length > 500 || !LOAD_TYPES.some(type => type.value === state.cargo.type)) {
         throw new Error('Este planejamento contém dados inválidos.');
@@ -7259,6 +7574,10 @@ function restorePlanState(state) {
             input.value = String(state.tubes[key]);
         }
     });
+    tubeBatches.replaceChildren();
+    (state.tubeBatches || [{ diameter: '10', unit: 'in', outerDiameter: '', quantity: '1', weight: '' }])
+        .forEach(addTubeBatch);
+    setTubeMode(state.tubeMode || 'single');
     inputs.posicao.value = state.trailer.posicao === 'pescoco' ? 'eixos' : state.trailer.posicao;
     if (isMesaOnlyVehicle(currentTrailer)) inputs.posicao.value = 'mesa';
     inputs.tampas.value = state.trailer.tampas;
@@ -7500,6 +7819,7 @@ window.addEventListener('load', () => {
     initThreeJS();
     updateTrailerInfo();
     renderListaCargas();
+    restoreSharedTubes();
     appReadyResolve();
 });
 
