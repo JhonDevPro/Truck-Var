@@ -1076,10 +1076,14 @@ function loadIvecoLogoImage() {
     return ivecoLogoImagePromise;
 }
 
-// Motorista: o modelo sentado (rig Mixamo) tem os braços ajustados ao volante de cada
-// veículo e é convertido em malhas estáticas, que podem ser clonadas junto com a cabine.
+// Os motoristas recebem a pose sentada e os braços ajustados ao volante de cada veículo;
+// as malhas resultantes são estáticas e podem ser clonadas junto com a cabine.
 const DRIVER_MODEL = { height: 1.72, poseTime: 1 };
 const DRIVER_MODELS = {
+    motorista_jhon: {
+        url: './model.glb', compressedUrl: './modelos/motorista-jhon.glb.bin', poseReference: 'motorista_1',
+        vehicleOffsets: { truck: { y: 0.13, z: -0.17 }, toco: { y: 0.13, z: -0.17 } }
+    },
     motorista_1: { url: './motoristas/motorista.glb', compressedUrl: './modelos/motorista.glb.bin' },
     motorista_2: { url: './motoristas/motorista-2.glb', compressedUrl: './modelos/motorista-2.glb.bin' }
 };
@@ -1095,8 +1099,12 @@ function loadDriverRig(driverId = getSelectedDriverId()) {
     if (!driverId) return Promise.resolve(null);
     if (!driverRigPromises.has(driverId)) {
         const model = DRIVER_MODELS[driverId];
-        const promise = loadCompressedGlb(model.compressedUrl, model.url)
-            .then(source => ({ ...prepareDriverRig(source), id: driverId }))
+        const reference = model.poseReference ? loadDriverRig(model.poseReference) : Promise.resolve(null);
+        const promise = Promise.all([loadCompressedGlb(model.compressedUrl, model.url), reference])
+            .then(([source, referenceRig]) => {
+                if (model.poseReference && !referenceRig) throw new Error('Não foi possível carregar a postura de referência do motorista.');
+                return { ...prepareDriverRig(source, referenceRig), id: driverId };
+            })
             .catch(error => {
                 console.warn('Não foi possível carregar o motorista; o veículo será exibido sem ele.', error);
                 return null;
@@ -1106,33 +1114,60 @@ function loadDriverRig(driverId = getSelectedDriverId()) {
     return driverRigPromises.get(driverId);
 }
 
-function prepareDriverRig(source) {
+function prepareDriverRig(source, referenceRig = null) {
     const clip = glbClips.get(source)?.[0];
     const skinned = [];
     const bones = {};
     source.updateMatrixWorld(true);
     source.traverse(node => {
         if (node.isSkinnedMesh) skinned.push(node);
-        const name = node.isBone && /^mixamorig\d*:?(.+?)_\d+$/.exec(node.name);
-        if (name) bones[name[1]] = node;
+        if (!node.isBone) return;
+        const name = /^mixamorig\d*:?(.+?)_\d+$/.exec(node.name);
+        bones[name ? name[1] : node.name] = node;
     });
     const required = ['Hips', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'];
-    if (!clip || !skinned.length || required.some(name => !bones[name])) {
+    if ((!clip && !referenceRig) || !skinned.length || required.some(name => !bones[name])) {
         throw new Error('O modelo do motorista não possui a postura sentada esperada.');
     }
     const standingHeight = new THREE.Box3().setFromObject(source).getSize(new THREE.Vector3()).y;
+    if (!(standingHeight > 0) || !Number.isFinite(standingHeight)) {
+        throw new Error('O modelo do motorista não possui dimensões válidas.');
+    }
+    const rest = Object.fromEntries(Object.entries(bones).map(([name, bone]) => [name, bone.quaternion.clone()]));
     // O modelo traz todos os materiais em BLEND; a ordenação de transparência gera manchas no rosto e no corpo.
-    skinned.forEach(mesh => {
-        [].concat(mesh.material).forEach(material => {
-            material.transparent = false;
-            material.alphaTest = 0.5;
-            material.depthWrite = true;
-            material.needsUpdate = true;
+    if (!referenceRig) {
+        skinned.forEach(mesh => {
+            [].concat(mesh.material).forEach(material => {
+                material.transparent = false;
+                material.alphaTest = 0.5;
+                material.depthWrite = true;
+                material.needsUpdate = true;
+            });
         });
-    });
-    const mixer = new THREE.AnimationMixer(source);
-    mixer.clipAction(clip).play();
-    return { source, skinned, bones, mixer, standingHeight };
+    }
+    let applyPose;
+    let poseDeltas = null;
+    if (referenceRig) {
+        const legs = ['LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
+        if (legs.some(name => !bones[name] || !referenceRig.poseDeltas?.[name])) {
+            throw new Error('O modelo do motorista não possui os ossos necessários para sentar.');
+        }
+        applyPose = () => {
+            Object.entries(bones).forEach(([name, bone]) => {
+                bone.quaternion.copy(rest[name]);
+                // Aplica a diferença em relação à pose original do esqueleto de referência.
+                if (referenceRig.poseDeltas[name]) bone.quaternion.multiply(referenceRig.poseDeltas[name]);
+            });
+        };
+    } else {
+        const mixer = new THREE.AnimationMixer(source);
+        mixer.clipAction(clip).play();
+        mixer.setTime(DRIVER_MODEL.poseTime);
+        poseDeltas = Object.fromEntries(Object.entries(bones).map(([name, bone]) =>
+            [name, rest[name].clone().invert().multiply(bone.quaternion)]));
+        applyPose = () => mixer.setTime(DRIVER_MODEL.poseTime);
+    }
+    return { source, skinned, bones, applyPose, poseDeltas, standingHeight };
 }
 
 function aimDriverBone(bone, childPosition, targetPosition) {
@@ -1172,7 +1207,7 @@ function reachDriverHand(rig, side, target, pole) {
 function bakeDriver(rig, layout) {
     const { bones } = rig;
     const scale = DRIVER_MODEL.height * (layout.scale ?? 1) / rig.standingHeight;
-    rig.mixer.setTime(DRIVER_MODEL.poseTime);
+    rig.applyPose();
     rig.source.updateMatrixWorld(true);
     const hips = bones.Hips.getWorldPosition(new THREE.Vector3());
 
@@ -1243,8 +1278,10 @@ function getVehicleDriver(rig, vehicleId, layout) {
 
 function addRigidVehicleDriver(root, rig, vehicleId, layout) {
     const front = new THREE.Box3().setFromObject(root).max.z;
-    const driver = getVehicleDriver(rig, vehicleId, layout);
-    driver.position.set(layout.x, layout.y, front - layout.z);
+    const offset = DRIVER_MODELS[rig.id].vehicleOffsets?.[vehicleId];
+    const positionedLayout = offset ? { ...layout, y: layout.y + offset.y, z: layout.z + offset.z } : layout;
+    const driver = getVehicleDriver(rig, vehicleId, positionedLayout);
+    driver.position.set(positionedLayout.x, positionedLayout.y, front - positionedLayout.z);
     root.add(driver);
 }
 

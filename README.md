@@ -30,6 +30,8 @@ A tabela aplica Row Level Security (RLS): cada conta só pode consultar, alterar
 
 Use **Escuro/Claro** na barra superior para alternar o tema; a preferência fica salva neste navegador. Em telas a partir de 600 pixels de largura, incluindo tablets, o cockpit mantém a visualização 3D visível e oferece rolagem independente nas colunas de configuração e análise. Em telas menores, o conteúdo é organizado em uma coluna com rolagem.
 
+O seletor **Motorista** inicia com **Motorista Jhon**, disponível nos caminhões e nos cavalinhos que já exibiam motoristas. Os modelos **Cavalinho atual** e **Tractor Cab Burnout 3** continuam sem motorista na visualização. Os dois motoristas anteriores e a opção sem motorista continuam disponíveis; planejamentos salvos mantêm a seleção registrada.
+
 ## Planejamento de cargas e tubos
 
 Na área de cargas, as abas **Cargas** e **Tubos** mantêm os planejamentos separados. Tubos são planejados somente para carretas de 14 m ou 15 m; o comprimento é definido automaticamente como 13 m ou 14 m, respectivamente. O cálculo usa o diâmetro externo efetivo, a largura útil e a altura informadas para estimar tubos por camada, camadas, capacidade, peso e viagens. A aba também mostra o arranjo na carroceria em 3D e o corte frontal, com opção para ilustrar quatro cintas e redes drapeadas e presas nas duas pontas; revise as dimensões, os dormentes e a amarração antes do transporte.

@@ -29,7 +29,8 @@ const vehicleModels = [
     ['caminhões/F350-mercedes-benz.glb', 'modelos/vuc-mercedes.glb.bin'],
     ['caminhões/volkswagen_saveiro.glb', 'modelos/volkswagen-saveiro.glb.bin'],
     ['motoristas/motorista.glb', 'modelos/motorista.glb.bin'],
-    ['motoristas/motorista-2.glb', 'modelos/motorista-2.glb.bin']
+    ['motoristas/motorista-2.glb', 'modelos/motorista-2.glb.bin'],
+    ['model.glb', 'modelos/motorista-jhon.glb.bin']
 ];
 const files = androidShell ? sharedFiles : [...sharedFiles, ...modelFiles];
 
@@ -40,7 +41,7 @@ for (const file of files) {
 }
 
 if (androidShell) {
-    for (const file of [...modelFiles, 'scania_S-730.glb.bin', 'chassi-para-carreta-14-15.glb.bin']) {
+    for (const file of [...modelFiles, 'model.glb', 'scania_S-730.glb.bin', 'chassi-para-carreta-14-15.glb.bin']) {
         await rm(resolve(output, file), { force: true });
     }
     await rm(resolve(output, 'OBJ'), { recursive: true, force: true });

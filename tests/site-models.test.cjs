@@ -19,7 +19,7 @@ test('publicação web inclui modelos compactados e originais; shell Android nã
         [
             'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'service-worker.js',
             'tractor_cab_burnout_3.glb', 'fortnite_semi_truck.glb',
-            'semi_truck_burnout_revenge.glb', 'scania_S-730.glb', 'chassi-para-carreta-14-15.glb',
+            'semi_truck_burnout_revenge.glb', 'scania_S-730.glb', 'chassi-para-carreta-14-15.glb', 'model.glb',
             'OBJ/semi.obj', 'cargas/01palette.glb', 'icons/icon.png', 'assets/iveco-logo.png'
         ].forEach(name => put(name));
         const vehicles = [
@@ -38,12 +38,16 @@ test('publicação web inclui modelos compactados e originais; shell Android nã
             assert.deepEqual(fs.readFileSync(path.join(root, 'dist', 'caminhões', source)), original);
             assert.deepEqual(gunzipSync(fs.readFileSync(path.join(root, 'dist', 'modelos', compressed))), original);
         });
+        const jhon = fs.readFileSync(path.join(root, 'model.glb'));
+        assert.deepEqual(fs.readFileSync(path.join(root, 'dist', 'model.glb')), jhon);
+        assert.deepEqual(gunzipSync(fs.readFileSync(path.join(root, 'dist', 'modelos', 'motorista-jhon.glb.bin'))), jhon);
         assert.ok(fs.existsSync(path.join(root, 'dist', 'cargas', '01palette.glb')));
         assert.ok(fs.existsSync(path.join(root, 'dist', 'modelos', 'cargas', '01palette.glb.bin')));
         run('--android-shell');
         ['caminhões', 'modelos', 'cargas', 'motoristas'].forEach(name => {
             assert.equal(fs.existsSync(path.join(root, 'dist', name)), false);
         });
+        assert.equal(fs.existsSync(path.join(root, 'dist', 'model.glb')), false);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
