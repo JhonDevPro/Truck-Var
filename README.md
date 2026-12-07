@@ -30,6 +30,8 @@ A tabela aplica Row Level Security (RLS): cada conta só pode consultar, alterar
 
 Use **Escuro/Claro** na barra superior para alternar o tema; a preferência fica salva neste navegador. Em telas a partir de 600 pixels de largura, incluindo tablets, o cockpit mantém a visualização 3D visível e oferece rolagem independente nas colunas de configuração e análise. Em telas menores, o conteúdo é organizado em uma coluna com rolagem.
 
+As câmeras das vistas 3D permanecem acima do chão durante a órbita e o deslocamento.
+
 O seletor **Motorista** inicia com **Motorista Jhon**, disponível nos caminhões e nos cavalinhos que já exibiam motoristas. Os modelos **Cavalinho atual** e **Tractor Cab Burnout 3** continuam sem motorista na visualização. Os dois motoristas anteriores e a opção sem motorista continuam disponíveis; planejamentos salvos mantêm a seleção registrada.
 
 ## Planejamento de cargas e tubos

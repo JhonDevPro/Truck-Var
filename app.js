@@ -3341,6 +3341,17 @@ function addVehicleSceneLights(targetScene) {
     targetScene.add(fillLight);
 }
 
+function limitOrbitToGround(orbit, viewCamera) {
+    orbit.maxPolarAngle = Math.PI / 2;
+    orbit.addEventListener('change', () => {
+        const lift = Math.max(0, 0.2 - Math.min(viewCamera.position.y, orbit.target.y));
+        if (lift > 0) {
+            viewCamera.position.y += lift;
+            orbit.target.y += lift;
+        }
+    });
+}
+
 function initThreeJS() {
     const container = document.getElementById('three-container');
     scene = new THREE.Scene();
@@ -3356,7 +3367,7 @@ function initThreeJS() {
     controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
-    controls.maxPolarAngle = Math.PI / 2 + 0.1;
+    limitOrbitToGround(controls, camera);
 
     addVehicleSceneLights(scene);
 
@@ -3517,7 +3528,7 @@ async function openFleetYard() {
         const yardControls = new THREE.OrbitControls(yardCamera, yardRenderer.domElement);
         yardControls.enableDamping = true;
         yardControls.dampingFactor = 0.05;
-        yardControls.maxPolarAngle = Math.PI / 2 + 0.1;
+        limitOrbitToGround(yardControls, yardCamera);
         yard = {
             scene: yardScene, renderer: yardRenderer, camera: yardCamera, controls: yardControls,
             active: true, vehicles: [], textures: [], startedAt: null, frame: 0
@@ -3997,7 +4008,7 @@ async function openTransportAnimation() {
         const transportControls = new THREE.OrbitControls(transportCamera, transportRenderer.domElement);
         transportControls.enableDamping = true;
         transportControls.dampingFactor = 0.05;
-        transportControls.maxPolarAngle = Math.PI / 2 + 0.1;
+        limitOrbitToGround(transportControls, transportCamera);
         transportControls.autoRotate = true;
         transportControls.autoRotateSpeed = 0.5;
         animation = {
