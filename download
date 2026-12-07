@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Truck Var — Calculadora de Cargas Especiais</title>
+    <meta name="theme-color" content="#0f172a">
+    <meta name="description" content="Planeje e visualize composições de cargas especiais em 3D.">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icons/app-icon-512.png" type="image/png" sizes="512x512">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Truck Var">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script>
+        try {
+            document.documentElement.dataset.theme = localStorage.getItem('truck-var-theme') === 'dark' ? 'dark' : 'light';
+        } catch (error) {
+            console.warn('Não foi possível ler a preferência de tema.', error);
+            document.documentElement.dataset.theme = 'light';
+        }
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js e Controles -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <!-- Leitores Oficiais de Modelos OBJ e Texturas MTL -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="text-slate-800 min-h-screen p-4 xl:p-6">
+
+    <div class="cockpit-shell max-w-[1800px] mx-auto grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+        <section class="cockpit-topbar xl:col-span-12 panel-card px-4 py-2" aria-labelledby="cloud_title">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <h2 id="cloud_title" class="shrink-0 text-xs font-bold text-slate-800">Conta na nuvem</h2>
+                <p id="supabase_status" class="sr-only" role="status" aria-live="polite">Conectando ao Supabase…</p>
+
+                <form id="auth_form" class="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_auto_auto]">
+                    <label class="sr-only" for="auth_email">E-mail</label>
+                    <input id="auth_email" type="email" autocomplete="email" required placeholder="Seu e-mail" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+                    <label class="sr-only" for="auth_password">Senha</label>
+                    <input id="auth_password" type="password" autocomplete="current-password" minlength="8" required placeholder="Senha (mínimo 8 caracteres)" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+                    <button id="auth_login" type="submit" class="rounded-md bg-blue-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-800">Entrar</button>
+                    <button id="auth_signup" type="button" class="rounded-md border border-blue-300 px-4 py-1.5 text-sm font-semibold text-blue-800 hover:bg-blue-50">Criar conta</button>
+                </form>
+
+                <button id="theme_toggle" type="button" class="theme-toggle" aria-pressed="false" aria-label="Ativar tema escuro">
+                    <svg class="theme-icon-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
+                    <svg class="theme-icon-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+                    <span id="theme_toggle_label">Escuro</span>
+                </button>
+                <div id="account_actions" class="hidden items-center justify-end gap-2">
+                    <details id="plan_tools" class="relative">
+                        <summary class="cursor-pointer list-none rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Planejamentos</summary>
+                        <div class="absolute right-0 top-full z-20 mt-2 grid w-[min(90vw,34rem)] gap-2 rounded-lg border border-slate-200 bg-white p-3 shadow-lg sm:grid-cols-[minmax(10rem,1fr)_auto_auto]">
+                            <label class="sr-only" for="plan_name">Nome do planejamento</label>
+                            <input id="plan_name" type="text" maxlength="100" placeholder="Nome do planejamento" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
+                            <button id="plan_save" type="button" class="rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Salvar planejamento</button>
+                            <button id="plan_new" type="button" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Novo</button>
+                            <label class="sr-only" for="saved_plans">Planejamentos salvos</label>
+                            <select id="saved_plans" class="rounded-md border border-slate-300 px-3 py-2 text-sm">
+                                <option value="">Nenhum planejamento salvo</option>
+                            </select>
+                            <button id="plan_load" type="button" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled>Carregar</button>
+                            <button id="plan_delete" type="button" class="rounded-md border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" disabled>Excluir</button>
+                        </div>
+                    </details>
+                    <details id="account_menu" class="relative">
+                        <summary id="account_initials" aria-label="Conta conectada" class="grid h-9 w-9 cursor-pointer list-none place-items-center rounded-full bg-blue-700 text-xs font-bold text-white">?</summary>
+                        <div class="absolute right-0 top-full z-20 mt-2 rounded-md border border-slate-200 bg-white p-2 shadow-lg">
+                            <button id="auth_logout" type="button" class="whitespace-nowrap rounded px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Sair da conta</button>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </section>
+        
+        <!-- COLUNA 1: Parâmetros do Veículo e da Carga -->
+        <div class="cockpit-config xl:col-span-3 panel-card h-full">
+            <div class="panel-header">
+                <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"></path></svg>
+                <h2 class="panel-title">Frota e Carga Especial</h2>
+            </div>
+            
+            <div class="cockpit-scroll p-5 space-y-4 overflow-y-auto">
+
+                <div>
+                    <div class="vehicle-tabs" role="tablist" aria-label="Tipo de veículo">
+                        <button id="tab_cavalinho" type="button" role="tab" aria-selected="false" aria-controls="panel_cavalinho" data-vehicle-tab="cavalinho" class="vehicle-tab">Cavalinho</button>
+                        <button id="tab_prancha" type="button" role="tab" aria-selected="false" aria-controls="panel_prancha" data-vehicle-tab="prancha" class="vehicle-tab">Prancha</button>
+                        <button id="tab_carreta" type="button" role="tab" aria-selected="true" aria-controls="panel_carreta" data-vehicle-tab="carreta" class="vehicle-tab vehicle-tab-active">Carreta</button>
+                        <button id="tab_caminhao" type="button" role="tab" aria-selected="false" aria-controls="panel_caminhao" data-vehicle-tab="caminhao" class="vehicle-tab">Caminhões</button>
+                    </div>
+                    <div class="vehicle-selector-panel">
+                        <div id="panel_cavalinho" role="tabpanel" aria-labelledby="tab_cavalinho" class="hidden">
+                            <label for="input_cavalinho" class="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">Selecionar Cavalinho</label>
+                            <select id="input_cavalinho" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-white text-slate-700">
+                                <option value="semi_obj">Cavalinho atual</option>
+                                <option value="tractor_cab_burnout_3">Tractor Cab Burnout 3</option>
+                                <option value="fortnite_semi_truck">Fortnite Semi Truck</option>
+                                <option value="semi_truck_burnout_revenge">Semi Truck Burnout Revenge</option>
+                                <option value="scania_s_730" selected>Scania S-730</option>
+                            </select>
+                        </div>
+                        <div id="panel_prancha" role="tabpanel" aria-labelledby="tab_prancha" class="hidden">
+                            <label for="input_placa" class="block text-xs font-bold text-blue-800 mb-2 uppercase tracking-wide">Selecionar Prancha</label>
+                            <select id="input_placa" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-white text-slate-700">
+                                <option value="" selected>-- Nenhuma Prancha --</option>
+                                <option value="prancha_reb_6_3">Prancha Rebaixada 3 Eixos (Mesa 6.3m)</option>
+                                <option value="prancha_reb_7_0">Prancha Rebaixada 3 Eixos (Mesa 7.0m)</option>
+                                <option value="prancha_reb_6_0">Prancha Rebaixada 3 Eixos (Mesa 6.0m)</option>
+                                <option value="prancha_reta_12_5">Prancha Reta 3 Eixos (Mesa 12.5m)</option>
+                                <option value="prancha_semi_3_9">Prancha Semi-Reta 3 Eixos (Mesa 4.0m)</option>
+                                <option value="prancha_reb_4_11_3">Prancha Rebaixada 4 Eixos (Mesa 11.3m)</option>
+                                <option value="prancha_step_3_eixos">Prancha Step 3 Eixos (Berço 7m + 3m sobre os eixos)</option>
+                                <option value="prancha_step_4_eixos">Prancha Step 4 Eixos (Berço 7m + 4m sobre os eixos)</option>
+                                <option value="prancha_lagartixa">Prancha Lagartixa (10m, altura 0,50m)</option>
+                            </select>
+                        </div>
+                        <div id="panel_carreta" role="tabpanel" aria-labelledby="tab_carreta">
+                            <label for="input_placa_carreta" class="block text-xs font-bold text-amber-800 mb-2 uppercase tracking-wide">Selecionar Carreta</label>
+                            <select id="input_placa_carreta" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 font-semibold bg-white text-slate-700">
+                                <option value="">-- Nenhuma Carreta --</option>
+                                <option value="carreta_ext">Carreta Extensiva (15m)</option>
+                                <option value="carreta_bau_15">Carreta Baú Azul-marinho (15m)</option>
+                                <option value="carreta_padrao" selected>Carreta Padrão (14m)</option>
+                                <option value="carreta_vand">Carreta Vanderléia (14m)</option>
+                                <option value="carreta_sider">Carreta Sider (14m)</option>
+                                <option value="carreta_bitrem_7">Bitrem 7 Eixos (2 × 20 pés)</option>
+                                <option value="carreta_bitrem_9">Bitrem 9 Eixos (2 × 40 pés)</option>
+                            </select>
+                            <p id="tube_trailer_rule" class="hidden mt-2 text-[10px] font-semibold text-amber-900">Para tubos, use somente carretas de 14 m ou 15 m. O comprimento dos tubos é ajustado automaticamente para não encostar nas tampas.</p>
+                            <div id="bitrem_info" class="hidden mt-2 space-y-2 text-xs text-amber-900">
+                                <p>Referência com cavalinho de 3 eixos; o total depende do cavalinho selecionado. Confira medidas, engate, limites por eixo e exigências legais do conjunto real.</p>
+                                <label for="bitrem_capacity" class="block font-semibold">Capacidade de carga real do conjunto (t)</label>
+                                <input id="bitrem_capacity" type="number" min="0.01" step="0.01" placeholder="Informe a capacidade" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700">
+                                <p>Sem capacidade informada, o limite de peso não é verificado.</p>
+                            </div>
+                        </div>
+                        <div id="panel_caminhao" role="tabpanel" aria-labelledby="tab_caminhao" class="hidden">
+                            <label for="input_placa_caminhao" class="block text-xs font-bold text-emerald-800 mb-2 uppercase tracking-wide">Selecionar Caminhão</label>
+                            <select id="input_placa_caminhao" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold bg-white text-slate-700">
+                                <option value="">-- Nenhum Caminhão --</option>
+                                <option value="caminhao_truck">Truck (carroceria 8m, 12t)</option>
+                                <option value="caminhao_toco">Toco (carroceria 6m, 8t)</option>
+                                <option value="caminhao_vuc_chevrolet">VUC F350 Chevrolet (4m, 1t)</option>
+                                <option value="caminhao_vuc_honda">VUC F350 Honda (4m, 1t)</option>
+                                <option value="caminhao_vuc_mercedes">VUC F350 Mercedes-Benz (4m, 1t)</option>
+                                <option value="caminhao_saveiro">Utilitário Saveiro (1,6m, 1m útil, 400kg)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <label for="input_motorista" class="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">Motorista</label>
+                        <select id="input_motorista" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-white text-slate-700">
+                            <option value="motorista_jhon" selected>Motorista Jhon</option>
+                            <option value="motorista_1">Motorista 1</option>
+                            <option value="motorista_2">Motorista 2</option>
+                            <option value="">Sem motorista</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Info da Carreta/Prancha (Somente Leitura) -->
+                <div class="vehicle-metrics grid grid-cols-2 gap-1.5 pb-2 border-b border-slate-200">
+                    <div>
+                        <label for="info_largura">Largura Externa (m)</label>
+                        <output id="info_largura">—</output>
+                    </div>
+                    <div>
+                        <label for="info_altura">Altura Piso (m)</label>
+                        <output id="info_altura">—</output>
+                    </div>
+                    <div>
+                        <label for="info_pescoco" id="lbl_pescoco">Comp. Pescoço (m)</label>
+                        <output id="info_pescoco">—</output>
+                    </div>
+                    <div>
+                        <label for="info_mesa">Mesa / berço (m)</label>
+                        <output id="info_mesa">—</output>
+                    </div>
+                    <div>
+                        <label for="info_area_carga">Área total de carga (m)</label>
+                        <output id="info_area_carga">—</output>
+                    </div>
+                    <div>
+                        <label for="info_comp_total">Comprimento total (m)</label>
+                        <output id="info_comp_total">—</output>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-2 pb-3 border-b border-slate-200">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Posição Base</label>
+                        <select id="input_posicao" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="mesa">Na Mesa</option>
+                            <option value="eixos">Sobre os eixos</option>
+                        </select>
+                        <p class="text-[10px] text-slate-500 mt-1">Nas pranchas, a área sobre os eixos é ilustrativa; confira medidas e capacidade no veículo real.</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tampas (Carretas e Caminhões)</label>
+                        <select id="input_tampas" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="com">Com tampas laterais</option>
+                            <option value="sem">Sem tampas laterais</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Tipo de carga">
+                    <button id="tab_cargas" type="button" role="tab" aria-selected="true" aria-controls="panel_cargas" class="load-tab load-tab-active">Cargas</button>
+                    <button id="tab_gerais" type="button" role="tab" aria-selected="false" aria-controls="panel_gerais" class="load-tab">Cargas Gerais</button>
+                    <button id="tab_tubos" type="button" role="tab" aria-selected="false" aria-controls="panel_tubos" class="load-tab">Tubos</button>
+                </div>
+
+                <div id="panel_cargas" role="tabpanel" aria-labelledby="tab_cargas" class="space-y-4">
+                <!-- NOVA ÁREA DE COMPOSIÇÃO DE CARGA -->
+                <div class="bg-indigo-50 border border-indigo-200 p-3 rounded-md mb-2">
+                    <h3 class="text-xs font-bold text-indigo-800 uppercase tracking-wide mb-2">Adicionar Item à Composição</h3>
+                    <select id="input_tipo_carga" class="w-full rounded-md border border-indigo-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white mb-2"></select>
+                    
+                    <div id="div_armador" class="hidden mb-2">
+                        <label class="block text-[10px] font-bold text-indigo-800 mb-1 uppercase tracking-wide">Armador (Estampa)</label>
+                        <select id="input_armador" class="w-full rounded-md border border-indigo-300 px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                            <option value="generico">Genérico (Azul)</option>
+                            <option value="maersk">Maersk (Cinza Claro/Branco)</option>
+                            <option value="msc">MSC (Amarelo/Mostarda)</option>
+                            <option value="hapag">Hapag-Lloyd (Laranja)</option>
+                            <option value="evergreen">Evergreen (Verde Escuro)</option>
+                            <option value="cma">CMA CGM (Azul Escuro)</option>
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-1">Comp. (m)</label>
+                            <input type="text" inputmode="decimal" id="input_carga_comp" value="1" placeholder="Ex.: 1,50" required class="w-full rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-1">Largura (m)</label>
+                            <input type="text" inputmode="decimal" id="input_carga_largura" value="1" placeholder="Ex.: 1,50" required class="w-full rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-1">Altura (m)</label>
+                            <input type="text" inputmode="decimal" id="input_carga_altura" value="1" placeholder="Ex.: 1,50" required class="w-full rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label for="input_carga_peso" class="block text-[10px] font-semibold text-slate-600 mb-1">Peso unitário</label>
+                            <div class="flex gap-1">
+                                <input type="number" id="input_carga_peso" value="100" step="any" min="0" class="w-full min-w-0 rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <select id="input_carga_peso_unit" aria-label="Unidade de peso da carga" class="rounded-md border border-indigo-300 bg-white px-2 py-1 text-sm"><option value="kg">kg</option><option value="t">t</option></select>
+                            </div>
+                        </div>
+                        <div class="col-span-2">
+                            <label for="input_carga_rotacao" class="block text-[10px] font-semibold text-slate-600 mb-1">Orientação da carga</label>
+                            <select id="input_carga_rotacao" class="w-full rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="0">Original (0°)</option>
+                                <option value="90">Virar 90° para a direita</option>
+                                <option value="180">Inverter frente e trás (180°)</option>
+                                <option value="270">Virar 90° para a esquerda</option>
+                            </select>
+                        </div>
+                        
+                        <!-- ADICIONADO: Input de Quantidade -->
+                        <div class="col-span-2">
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-1">Quantidade de Peças (Agrupadas)</label>
+                            <input type="number" id="input_carga_qtd" value="1" min="1" step="1" class="w-full rounded-md border border-indigo-500 bg-indigo-50 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 font-bold text-indigo-900">
+                        </div>
+                        <div class="col-span-2">
+                            <label for="input_carga_camadas" class="block text-[10px] font-semibold text-slate-600 mb-1">Camadas (Empilhamento)</label>
+                            <input type="number" id="input_carga_camadas" value="1" min="1" step="1" class="w-full rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <label for="input_empilhar_anterior" class="col-span-2 flex cursor-pointer items-center gap-2 rounded-md border border-indigo-100 bg-white px-2 py-2 text-[11px] font-semibold text-slate-700">
+                            <input type="checkbox" id="input_empilhar_anterior" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            Colocar sobre a carga anterior
+                        </label>
+                    </div>
+
+                    <button id="btn_cancelar_edicao" type="button" class="hidden w-full mt-2 bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 font-semibold py-2 px-4 rounded-md text-sm transition-colors">
+                        Cancelar edição
+                    </button>
+                </div>
+                </div>
+
+                <div id="panel_gerais" role="tabpanel" aria-labelledby="tab_gerais" class="hidden space-y-4">
+                    <form id="general_cargo_form" class="bg-indigo-50 border border-indigo-200 p-3 rounded-md">
+                        <h3 class="text-xs font-bold text-indigo-800 uppercase tracking-wide mb-2">Adicionar carga geral 3D</h3>
+                        <label for="general_cargo_model" class="block text-xs font-semibold text-slate-700 mb-1">Modelo</label>
+                        <select id="general_cargo_model" required class="w-full rounded-md border border-indigo-300 px-3 py-2 text-sm bg-white mb-2">
+                            <option value="">Selecione uma carga</option>
+                        </select>
+                        <p class="text-xs text-slate-600 mb-2">Confira as medidas e o peso reais de cada peça. As sugestões são editáveis; containers sem tamanho no nome usam referência de 20 pés e precisam de peso informado.</p>
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div><label for="general_cargo_length" class="block text-xs font-semibold text-slate-600">Comprimento (m)</label><input id="general_cargo_length" type="text" inputmode="decimal" placeholder="Ex.: 1,50" required class="tube-input"></div>
+                            <div><label for="general_cargo_width" class="block text-xs font-semibold text-slate-600">Largura (m)</label><input id="general_cargo_width" type="text" inputmode="decimal" placeholder="Ex.: 1,50" required class="tube-input"></div>
+                            <div><label for="general_cargo_height" class="block text-xs font-semibold text-slate-600">Altura (m)</label><input id="general_cargo_height" type="text" inputmode="decimal" placeholder="Ex.: 1,50" required class="tube-input"></div>
+                            <div><label for="general_cargo_weight" class="block text-xs font-semibold text-slate-600">Peso unitário</label><div class="flex gap-1"><input id="general_cargo_weight" type="number" min="0" step="any" required class="tube-input min-w-0"><select id="general_cargo_weight_unit" aria-label="Unidade de peso da carga geral" class="rounded-md border border-indigo-300 bg-white px-2 py-1 text-sm"><option value="kg">kg</option><option value="t">t</option></select></div></div>
+                            <div><label for="general_cargo_quantity" class="block text-xs font-semibold text-slate-600">Quantidade</label><input id="general_cargo_quantity" type="number" min="1" step="1" value="1" required class="tube-input"></div>
+                            <div><label for="general_cargo_layers" class="block text-xs font-semibold text-slate-600">Camadas</label><input id="general_cargo_layers" type="number" min="1" step="1" value="1" required class="tube-input"></div>
+                            <div class="col-span-2"><label for="general_cargo_rotation" class="block text-xs font-semibold text-slate-600">Orientação da carga</label><select id="general_cargo_rotation" class="tube-input"><option value="0">Original (0°)</option><option value="90">Virar 90° para a direita</option><option value="180">Inverter frente e trás (180°)</option><option value="270">Virar 90° para a esquerda</option></select></div>
+                            <label for="general_cargo_stack" class="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700"><input id="general_cargo_stack" type="checkbox"> Colocar sobre a carga anterior</label>
+                        </div>
+                        <button id="general_cargo_cancel" type="button" class="hidden w-full mt-2 bg-white border border-slate-300 text-slate-600 py-2 px-4 rounded-md text-sm">Cancelar edição</button>
+                    </form>
+                </div>
+
+                <div id="composition_panel" class="space-y-4">
+                <!-- LISTA DE COMPOSIÇÃO -->
+                <div>
+                    <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2 flex justify-between items-center">
+                        Cargas na Carreta
+                        <span id="badge_qtd_cargas" class="bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full text-[10px]">0</span>
+                    </h3>
+                    <ul id="lista_composicao" class="space-y-2 mb-4 max-h-40 overflow-y-auto pr-1">
+                        <!-- Itens adicionados via JS -->
+                    </ul>
+                </div>
+
+                <details id="lashing_panel" class="rounded-md border border-amber-300 bg-amber-50 p-3">
+                    <summary class="cursor-pointer text-xs font-bold uppercase text-amber-900">Adicionar Amarração</summary>
+                    <form id="lashing_form" class="mt-3 space-y-2">
+                        <p class="text-xs text-amber-900">Ilustração apenas: não dimensiona nem valida a amarração. Confirme o plano real e os requisitos aplicáveis com profissional habilitado.</p>
+                        <label class="block text-xs font-semibold">Carga <select id="lashing_item" class="tube-input" required></select></label>
+                        <label class="block text-xs font-semibold">1. Tipo de acessório
+                            <select id="lashing_equipment" class="tube-input">
+                                <option value="polyester_strap">Cinta de Poliéster</option>
+                                <option value="chain_grade_8">Corrente Grau 8</option>
+                                <option value="steel_cable">Cabo de Aço</option>
+                            </select>
+                        </label>
+                        <label class="block text-xs font-semibold">2. Quantidade por peça<input id="lashing_count" type="number" min="1" max="100" step="1" class="tube-input" required></label>
+                        <label class="block text-xs font-semibold">3. Arranjo visual
+                            <select id="lashing_arrangement" class="tube-input" required>
+                                <option value="">Selecione o arranjo</option>
+                                <option value="transverse">Transversal / Direto</option>
+                                <option value="crossed">Diagonal / Cruzado em X</option>
+                                <option value="longitudinal">Longitudinal / Amadrinhado</option>
+                            </select>
+                        </label>
+                        <p class="text-xs text-amber-900">No arranjo em X, cada par forma um cruzamento; uma peça ímpar aparece como diagonal isolada.</p>
+                        <button type="submit" class="w-full rounded-md bg-blue-700 p-2 text-xs font-bold text-white">Salvar amarração</button>
+                        <button id="lashing_remove" type="button" class="w-full rounded-md border border-red-300 bg-white p-2 text-xs font-bold text-red-700">Remover amarração</button>
+                        <p id="lashing_form_message" role="status" class="text-xs font-semibold text-amber-900"></p>
+                    </form>
+                </details>
+
+                <button id="btn_reset" class="w-full mt-4 bg-white border border-red-300 text-red-600 hover:bg-red-50 font-semibold py-2 px-4 rounded-md text-sm transition-colors">
+                    Limpar Toda a Carga
+                </button>
+                </div>
+
+                <div id="panel_tubos" role="tabpanel" aria-labelledby="tab_tubos" class="hidden space-y-4">
+                    <section class="rounded-md border border-blue-200 bg-blue-50 p-3">
+                        <h3 class="mb-3 text-xs font-bold uppercase tracking-wide text-blue-900">Parâmetros dos tubos</h3>
+                        <label for="tube_mode" class="mb-1 block text-[10px] font-semibold text-slate-600">Modo de carga</label>
+                        <select id="tube_mode" class="tube-input mb-3">
+                            <option value="single">Carga Única</option>
+                            <option value="mixed">Carga Mista (Múltiplos Tubos)</option>
+                        </select>
+                        <div id="tube_mixed_form" class="hidden mb-3 space-y-2">
+                            <div id="tube_batches" class="space-y-2"></div>
+                            <button id="tube_add_batch" type="button" class="text-xs font-bold text-blue-800">+ Adicionar tipo de tubo</button>
+                            <p id="tube_batch_status" class="text-xs text-red-700" role="status"></p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="tube-single-field">
+                                <label for="tube_diameter" class="mb-1 block text-[10px] font-semibold text-slate-600">Diâmetro do tubo</label>
+                                <input id="tube_diameter" type="number" value="10" min="0.1" step="0.1" class="tube-input">
+                            </div>
+                            <div class="tube-single-field">
+                                <label for="tube_unit" class="mb-1 block text-[10px] font-semibold text-slate-600">Unidade</label>
+                                <select id="tube_unit" class="tube-input">
+                                    <option value="in">Polegadas</option>
+                                    <option value="mm">Milímetros</option>
+                                </select>
+                            </div>
+                            <div class="col-span-2 tube-single-field">
+                                <label for="tube_outer_diameter" class="mb-1 block text-[10px] font-semibold text-slate-600">Diâmetro externo real (mm, opcional)</label>
+                                <input id="tube_outer_diameter" type="number" value="0" min="0" step="0.1" class="tube-input">
+                            </div>
+                            <div>
+                                <label for="tube_width" class="mb-1 block text-[10px] font-semibold text-slate-600">Largura útil (mm)</label>
+                                <input id="tube_width" type="number" value="3000" min="1" step="10" class="tube-input">
+                            </div>
+                            <div>
+                                <label for="tube_height" class="mb-1 block text-[10px] font-semibold text-slate-600">Altura até o fueiro (mm)</label>
+                                <input id="tube_height" type="number" value="1500" min="1" step="10" class="tube-input">
+                            </div>
+                            <div>
+                                <label for="tube_length" class="mb-1 block text-[10px] font-semibold text-slate-600">Comprimento do tubo (m)</label>
+                                <input id="tube_length" type="number" value="13" class="tube-input bg-slate-100" readonly>
+                            </div>
+                            <div>
+                                <label for="tube_first_sleeper" class="mb-1 block text-[10px] font-semibold text-slate-600">1º dormente (mm)</label>
+                                <select id="tube_first_sleeper" class="tube-input">
+                                    <option value="100">100 mm</option>
+                                    <option value="150" selected>150 mm</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="tube_layer_sleeper" class="mb-1 block text-[10px] font-semibold text-slate-600">Dormentes entre camadas</label>
+                                <select id="tube_layer_sleeper" class="tube-input">
+                                    <option value="100">100 mm</option>
+                                    <option value="150" selected>150 mm</option>
+                                </select>
+                            </div>
+                            <div class="tube-single-field">
+                                <label for="tube_weight" class="mb-1 block text-[10px] font-semibold text-slate-600">Peso por tubo (kg)</label>
+                                <input id="tube_weight" type="number" value="" min="0" step="1" placeholder="Opcional" class="tube-input">
+                            </div>
+                            <div>
+                                <label for="tube_trailer_capacity" class="mb-1 block text-[10px] font-semibold text-slate-600">Capacidade da carreta (t)</label>
+                                <input id="tube_trailer_capacity" type="number" value="45" min="0" step="0.5" class="tube-input">
+                            </div>
+                            <div class="col-span-2">
+                                <label for="tube_arrangement" class="mb-1 block text-[10px] font-semibold text-slate-600">Arranjo dos tubos</label>
+                                <select id="tube_arrangement" class="tube-input">
+                                    <option value="retangular">Retangular (com dormentes entre camadas)</option>
+                                    <option value="piramidal">Piramidal (cada camada com um tubo a menos)</option>
+                                </select>
+                            </div>
+                            <div class="col-span-2">
+                                <span class="mb-1 block text-[10px] font-semibold text-slate-600">Amarração ilustrada</span>
+                                <div class="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Amarração dos tubos">
+                                    <button id="tube_strapping_on" type="button" aria-pressed="true" class="load-tab load-tab-active">Com amarração</button>
+                                    <button id="tube_strapping_off" type="button" aria-pressed="false" class="load-tab">Sem amarração</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="tube_per_row" class="mb-1 block text-[10px] font-semibold text-slate-600">Tubos por fileira (opcional)</label>
+                                <input id="tube_per_row" type="number" value="" min="1" step="1" placeholder="Automático" class="tube-input">
+                            </div>
+                            <div class="tube-single-field">
+                                <label for="tube_per_truck" class="mb-1 block text-[10px] font-semibold text-slate-600">Tubos que vou carregar por carreta (opcional)</label>
+                                <input id="tube_per_truck" type="number" value="" min="1" step="1" placeholder="Carga máxima" class="tube-input">
+                            </div>
+                            <div class="col-span-2 tube-single-field">
+                                <label for="tube_total" class="mb-1 block text-[10px] font-semibold text-slate-600">Total de tubos a transportar (opcional)</label>
+                                <input id="tube_total" type="number" value="" min="1" step="1" placeholder="Informe para estimar as viagens" class="tube-input">
+                            </div>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+            <div id="cargo_actions" class="cockpit-footer">
+                <button id="btn_adicionar_carga" type="button" class="cargo-primary">Adicionar Carga</button>
+                <button id="general_cargo_add" type="submit" form="general_cargo_form" class="cargo-primary hidden">Adicionar Carga</button>
+            </div>
+        </div>
+
+        <!-- COLUNA 2: Ilustrações Visuais -->
+        <div class="cockpit-visual xl:col-span-6 flex flex-col gap-6">
+            
+            <!-- Bloco 3D -->
+            <div class="viewport-card panel-card flex-grow">
+                <div class="viewport-header p-2 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-xl">
+                    <h3 id="view_3d_title" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider ml-2">Vista 3D (Arraste e Role)</h3>
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                        <span class="px-2 py-1 bg-blue-100 text-blue-800 text-[10px] font-bold rounded" id="tag_tipo_prancha">Veículo</span>
+                        <button id="open_fleet_yard" type="button" class="rounded bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800">Comparar Frota (3D)</button>
+                        <button id="open_transport_animation" type="button" class="rounded bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800">Animar Transporte</button>
+                    </div>
+                </div>
+                <div class="p-0 flex flex-col flex-grow relative">
+                    <div id="three-container" class="w-full bg-[#eef2f6] rounded-b-lg relative h-3d-view overflow-hidden">
+                        <!-- Canvas 3D -->
+                        <div id="vehicle_model_status" role="status" class="hidden absolute top-3 left-3 right-3 z-10 pointer-events-none rounded-md bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm"></div>
+                        <div id="cargo_model_status" role="status" aria-live="polite" class="hidden absolute top-12 left-3 right-3 z-10 pointer-events-none rounded-md bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-red-700 shadow-sm"></div>
+                        <div class="grid-badge absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm text-[10px] font-bold text-slate-500 border border-slate-200">
+                            GRADE &bull; 1 CÉLULA = 1 M
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bloco Vistas 2D -->
+            <div class="viewport-diagrams grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Lateral -->
+                <div class="panel-card">
+                    <div class="p-2 border-b border-slate-100 bg-slate-50 rounded-t-xl text-center">
+                        <h3 id="view_side_title" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Perfil Lateral</h3>
+                    </div>
+                    <div class="w-full bg-white relative h-2d-view flex items-center justify-center overflow-hidden p-2">
+                        <canvas id="sideCanvas" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+                <!-- Frontal / Traseira -->
+                <div class="panel-card">
+                    <div class="p-2 border-b border-slate-100 bg-slate-50 rounded-t-xl text-center">
+                        <h3 id="view_rear_title" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Corte Traseiro (Largura)</h3>
+                    </div>
+                    <div class="w-full bg-white relative h-2d-view flex items-center justify-center overflow-hidden p-2">
+                        <canvas id="rearCanvas" class="w-full h-full block"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- COLUNA 3: Análise e Alertas -->
+        <div class="cockpit-analysis xl:col-span-3 panel-card h-full">
+            <div class="panel-header bg-slate-800 border-none">
+                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                <h2 class="panel-title text-white">Análise da Operação</h2>
+            </div>
+            
+            <div class="cockpit-scroll analysis-content p-5 flex flex-col gap-4 flex-grow bg-slate-50 rounded-b-xl">
+                
+                <!-- Status AET -->
+                <div id="alert_aet" class="rounded-md p-4 shadow-sm border transition-colors duration-300">
+                    <div class="flex items-center gap-2 mb-1">
+                        <svg id="icon_aet" aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path id="icon_aet_warning" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path><path id="icon_aet_check" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"></path></svg>
+                        <h4 class="font-bold text-sm uppercase tracking-wide" id="title_aet">Analisando...</h4>
+                    </div>
+                    <p class="text-xs mt-2 font-medium" id="desc_aet"></p>
+                </div>
+
+                <section id="cargo_analysis_summary" class="rounded-md border border-slate-200 bg-white p-3 shadow-sm">
+                    <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Resumo da carga</h3>
+                    <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                        <div><dt class="text-slate-500">Peças totais</dt><dd id="cargo_summary_units" class="font-bold text-slate-800">0</dd></div>
+                        <div><dt class="text-slate-500">Tipos de carga</dt><dd id="cargo_summary_types" class="font-bold text-slate-800">0</dd></div>
+                        <div><dt class="text-slate-500">Peso total</dt><dd id="cargo_summary_weight" class="font-bold text-slate-800">0 t</dd></div>
+                        <div><dt class="text-slate-500">Comprimento ocupado</dt><dd id="cargo_summary_length" class="font-bold text-slate-800">0 m</dd></div>
+                    </dl>
+                    <ul id="cargo_summary_items" class="mt-3 space-y-2 text-[10px]"></ul>
+                    <p id="cargo_summary_empty" class="mt-2 text-[10px] italic text-slate-500">Nenhuma carga adicionada.</p>
+                </section>
+                <div id="spillover_alert" class="hidden rounded-md border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900" role="status" aria-live="polite"></div>
+                <section id="lashing_analysis" class="hidden rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" aria-live="polite"></section>
+
+                <section id="tube_analysis_summary" class="hidden rounded-md border border-slate-200 bg-white p-3 shadow-sm">
+                    <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Estimativa de tubos por carreta</h3>
+                    <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                        <div><dt class="text-slate-500">Diâmetro efetivo</dt><dd id="tube_result_diameter" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt class="text-slate-500">Tubos por camada</dt><dd id="tube_result_row" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt class="text-slate-500">Camadas possíveis</dt><dd id="tube_result_layers" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt class="text-slate-500">Capacidade geométrica</dt><dd id="tube_result_capacity" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt class="text-slate-500">Carregados por carreta</dt><dd id="tube_result_loaded" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt class="text-slate-500">Altura da pilha</dt><dd id="tube_result_height" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt class="text-slate-500">Peso estimado</dt><dd id="tube_result_weight" class="font-bold text-slate-800">—</dd></div>
+                        <div><dt id="tube_trips_label" class="text-slate-500">Viagens estimadas</dt><dd id="tube_result_trips" class="font-bold text-slate-800">—</dd></div>
+                        <div class="col-span-2"><dt class="text-slate-500">Distribuição por carreta</dt><dd id="tube_result_distribution" class="font-bold text-slate-800">—</dd></div>
+                    </dl>
+                    <p class="mt-3 text-[10px] leading-relaxed text-slate-500">Estimativa geométrica. Confirme dimensões, distribuição de peso, dormentes, estabilidade e amarração antes do transporte.</p>
+                    <ol id="tube_fleet_details" class="mt-2 space-y-2 text-[10px]"></ol>
+                    <button id="tube_share" type="button" class="mt-3 text-xs font-semibold text-blue-800">Copiar link dos tubos</button>
+                    <input id="tube_share_url" class="tube-input hidden mt-1" readonly aria-label="Link compartilhável dos tubos">
+                    <p id="tube_share_status" class="text-xs" role="status"></p>
+                </section>
+
+                <!-- Altura Total -->
+                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Altura Total Máxima (Solo ao Topo)</div>
+                    <div class="text-3xl font-black text-slate-800"><span id="res_altura_total">0</span><span class="text-sm font-medium text-slate-500 ml-1">m</span></div>
+                    <div class="text-[10px] mt-1 font-semibold" id="aviso_altura"></div>
+                </div>
+
+                <!-- Excesso Lateral -->
+                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm flex justify-between items-center">
+                    <div>
+                        <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Excesso Lateral Máx (CADA LADO)</div>
+                        <div class="text-2xl font-black text-slate-800"><span id="res_excesso_lat">0</span><span class="text-sm font-medium text-slate-500 ml-1">m</span></div>
+                    </div>
+                    <div class="p-2 rounded-full bg-slate-100" id="icon_excesso_lat">
+                        <svg class="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+                    </div>
+                </div>
+
+                <!-- Compatibilidade de Comprimento -->
+                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Espaço de Carga Utilizado</div>
+                    <div class="w-full bg-slate-100 h-4 rounded-full mt-2 overflow-hidden relative">
+                        <div id="bar_comprimento" class="h-full bg-blue-500 transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex justify-between mt-1">
+                        <span class="text-[10px] font-bold text-slate-500" id="res_comp_uso">0m usados</span>
+                        <span class="text-[10px] font-bold text-slate-400" id="res_comp_total">de 0m</span>
+                    </div>
+                </div>
+
+                <!-- Compatibilidade de Peso -->
+                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm">
+                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Capacidade de Carga (Peso Somado)</div>
+                    <div class="w-full bg-slate-100 h-4 rounded-full mt-2 overflow-hidden relative">
+                        <div id="bar_peso" class="h-full bg-emerald-500 transition-all duration-500" style="width: 0%;"></div>
+                    </div>
+                    <div class="flex justify-between mt-1">
+                        <span class="text-[10px] font-bold text-slate-500" id="res_peso_uso">0t total</span>
+                        <span class="text-[10px] font-bold text-slate-400" id="res_peso_total">de 0t</span>
+                    </div>
+                </div>
+                
+                <div class="mt-auto pt-4">
+                    <button onclick="window.print()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 px-4 rounded-md text-sm transition-colors flex items-center justify-center gap-2 shadow-md">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                        Imprimir Plano de Carga
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <dialog id="fleet_yard" aria-labelledby="fleet_yard_title">
+        <div class="fleet-yard-layout">
+            <header class="fleet-yard-header">
+                <div>
+                    <h2 id="fleet_yard_title">Pátio da Frota 3D</h2>
+                    <p>Grade: 1 célula = 1 m</p>
+                </div>
+                <div class="fleet-yard-actions">
+                    <button id="replay_fleet_yard" type="button" disabled>Repetir Animação</button>
+                    <button id="close_fleet_yard" type="button">Fechar</button>
+                </div>
+            </header>
+            <div id="fleet_yard_scene">
+                <p id="fleet_yard_status" role="status" aria-live="polite"></p>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="transport_animation" aria-labelledby="transport_animation_title">
+        <div class="fleet-yard-layout">
+            <header class="fleet-yard-header">
+                <div>
+                    <h2 id="transport_animation_title">Animar Transporte</h2>
+                    <p>Arraste para girar a câmera e use a roda do mouse para aproximar ou afastar.</p>
+                </div>
+                <div class="fleet-yard-actions">
+                    <button id="close_transport_animation" type="button">Fechar</button>
+                </div>
+            </header>
+            <div id="transport_animation_scene">
+                <p id="transport_animation_status" role="status" aria-live="polite"></p>
+            </div>
+        </div>
+    </dialog>
+    <script src="app.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .catch(error => console.error('Falha ao registrar o service worker:', error));
+            });
+        }
+    </script>
+</body>
+</html>

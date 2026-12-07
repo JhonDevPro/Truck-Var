@@ -16,6 +16,8 @@ const bdVeiculos = {
     "carreta_padrao": { tipo: "carreta", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 14.00, compTotal: 14.00, eixos: 3, cap: 25 },
     "carreta_vand": { tipo: "vanderleia", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 14.00, compTotal: 14.00, eixos: 3, cap: 30 },
     "carreta_sider": { tipo: "sider", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 14.00, compTotal: 14.00, eixos: 3, cap: 25 },
+    "bitrem_7": { tipo: "carreta", nome: "Bitrem 7 Eixos", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 14.50, compTotal: 14.50, areaCargaTotal: 14, eixos: 4, cap: NaN, bitrem: { moduleLength: 7, gap: 0.5, axlesPerModule: 2 } },
+    "bitrem_9": { tipo: "carreta", nome: "Bitrem 9 Eixos", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 26.50, compTotal: 26.50, areaCargaTotal: 26, eixos: 6, cap: NaN, bitrem: { moduleLength: 13, gap: 0.5, axlesPerModule: 3 } },
 
     // --- CAMINHÕES (carroceria própria, sem cavalinho) ---
     // w = largura externa (interna + 3 cm de cada lado), w_util = largura interna entre as tampas.
@@ -653,9 +655,22 @@ function hasCarretaContainerLockLayout(tr, isCarreta) {
     return isCarreta && [14, 15].includes(Number(tr?.mesa));
 }
 
+function getBitremContainerLockLayout(bitrem) {
+    const { stationPitch } = CARRETA_CONTAINER_LOCK_LAYOUT;
+    const slotCount = Math.floor(bitrem.moduleLength / stationPitch);
+    return {
+        firstStation: (bitrem.moduleLength - slotCount * stationPitch) / 2,
+        slotCount
+    };
+}
+
 function getCarretaContainerLockOffsets(tr, isCarreta) {
-    if (!hasCarretaContainerLockLayout(tr, isCarreta)) return [];
-    const { firstStation, stationPitch, doubleLockOffset, stationCount } = CARRETA_CONTAINER_LOCK_LAYOUT;
+    if (!isCarreta) return [];
+    const { stationPitch, doubleLockOffset } = CARRETA_CONTAINER_LOCK_LAYOUT;
+    const layout = tr.bitrem ? getBitremContainerLockLayout(tr.bitrem) : null;
+    if (!layout && !hasCarretaContainerLockLayout(tr, isCarreta)) return [];
+    const firstStation = layout ? layout.firstStation : CARRETA_CONTAINER_LOCK_LAYOUT.firstStation;
+    const stationCount = layout ? layout.slotCount + 1 : CARRETA_CONTAINER_LOCK_LAYOUT.stationCount;
     return Array.from({ length: stationCount }, (_, index) => {
         const station = firstStation + index * stationPitch;
         if (index === 0) return [station + doubleLockOffset];
@@ -665,7 +680,7 @@ function getCarretaContainerLockOffsets(tr, isCarreta) {
 }
 
 function getCarretaContainerLockSlotCount(carga, tr, isCarreta) {
-    if (!hasCarretaContainerLockLayout(tr, isCarreta)) return 0;
+    if (!isCarreta || (!tr.bitrem && !hasCarretaContainerLockLayout(tr, isCarreta))) return 0;
     const model = generalCargoByType.get(carga.type);
     const isContainerOrCage = isContainerLoad(carga.type) ||
         carga.type === 'cesta_metalica' ||
@@ -942,6 +957,16 @@ let scene, camera, renderer, controls, trailerGroup, loadGroup, sceneGrid;
 let currentTrailer = bdVeiculos["carreta_padrao"];
 let trailerChassisPromise;
 let draw3DRevision = 0;
+const bitremCapacity = document.getElementById('bitrem_capacity');
+const bitremCapacities = { bitrem_7: '', bitrem_9: '' };
+bitremCapacity.addEventListener('input', () => {
+    const id = getActiveTrailerId();
+    if (!bdVeiculos[id]?.bitrem) return;
+    bitremCapacities[id] = bitremCapacity.value;
+    const value = Number(bitremCapacity.value);
+    currentTrailer = { ...bdVeiculos[id], cap: bitremCapacity.value && value > 0 && bitremCapacity.validity.valid ? value : NaN };
+    analyzeAndDraw();
+});
 
 function applySceneTheme() {
     if (!scene || !sceneGrid) return;
@@ -1880,6 +1905,25 @@ function getCarretaAxleLayout(tr) {
     };
 }
 
+function getBitremAxleOffsets(bitrem, module) {
+    return Array.from({ length: bitrem.axlesPerModule }, (_, axle) =>
+        module === 0
+            ? -bitrem.gap / 2 + (axle - (bitrem.axlesPerModule - 1) / 2) * 1.2
+            : 0.65 + axle * 1.2);
+}
+
+function getBitremFenderProfile(axles, axleY, wheelRadius, scale) {
+    const radius = wheelRadius + 0.07 * scale;
+    const start = Math.min(...axles) - radius;
+    const end = Math.max(...axles) + radius;
+    const segments = Math.ceil((end - start) / (0.06 * scale));
+    return Array.from({ length: segments + 1 }, (_, index) => {
+        const z = start + (end - start) * index / segments;
+        const arch = Math.max(...axles.map(axle => Math.sqrt(Math.max(0, radius ** 2 - (z - axle) ** 2))));
+        return { z, y: axleY + Math.max(0.25 * scale, arch) };
+    });
+}
+
 function getGridMetrics(tr, carga, isCarreta, cComp = carga.comp) {
     const { larg: cLarg, qtd: cQtd, peso, type } = carga;
     const camadas = Math.max(1, Number.parseInt(carga.camadas, 10) || 1);
@@ -1894,7 +1938,7 @@ function getGridMetrics(tr, carga, isCarreta, cComp = carga.comp) {
     const lockSlotSpan = lockSlotCount
         ? lockSlotCount * CARRETA_CONTAINER_LOCK_LAYOUT.stationPitch
         : 0;
-    const isDistributed = !lockSlotCount && isCarreta &&
+    const isDistributed = !tr.bitrem && !lockSlotCount && isCarreta &&
         peso * cQtd > tr.cap / 2 &&
         pecasNaBase > 1 &&
         pecasNaBase * cComp + lockClearance <= tr.mesa;
@@ -2333,6 +2377,72 @@ function positionLoadAllocations(tr, isCarreta, allocations) {
         }];
     });
 
+    if (tr.bitrem) {
+        const { moduleLength, gap: couplingGap } = tr.bitrem;
+        const pitch = moduleLength + couplingGap;
+        const { firstStation, slotCount } = getBitremContainerLockLayout(tr.bitrem);
+        const stationPitch = CARRETA_CONTAINER_LOCK_LAYOUT.stationPitch;
+        const positioned = new Map();
+        let cursor = 0;
+        let valid = true;
+        loads.forEach(load => {
+            const previous = load.carga.colocarSobreAnterior && allocations[load.compositionIndex - 1] > 0
+                ? positioned.get(load.compositionIndex - 1) : null;
+            const offsets = [];
+            for (let row = 0; row < load.grid.rows; row++) {
+                let offset;
+                if (previous) {
+                    offset = previous.grid.rowOffsets[row];
+                    if (offset === undefined) { valid = false; break; }
+                } else {
+                    let module = cursor < moduleLength - 1e-9 ? 0 : 1;
+                    let moduleStart = module * pitch;
+                    if (load.grid.lockSlotCount) {
+                        const inset = (load.grid.lockSlotSpan - load.carga.comp) / 2;
+                        let station = Math.max(0, Math.ceil((cursor - moduleStart - firstStation - inset) / stationPitch - 1e-9));
+                        if (station + load.grid.lockSlotCount > slotCount && module === 0) {
+                            module = 1;
+                            moduleStart = pitch;
+                            station = 0;
+                        }
+                        if (station + load.grid.lockSlotCount > slotCount) { valid = false; break; }
+                        offset = moduleStart + firstStation + station * stationPitch + inset;
+                        cursor = moduleStart + firstStation + (station + load.grid.lockSlotCount) * stationPitch;
+                    } else {
+                        const localCursor = Math.max(0, cursor - moduleStart);
+                        const preferredClearance = isContainerLoad(load.carga.type) &&
+                            2 * load.carga.comp + load.grid.gap + 0.4 > moduleLength
+                            ? Math.max(0, (moduleLength - load.carga.comp) / 2)
+                            : 0.2;
+                        const clearance = Math.min(preferredClearance, Math.max(0, moduleLength - load.carga.comp));
+                        offset = moduleStart + Math.max(localCursor, clearance);
+                        if (offset + load.carga.comp > moduleStart + moduleLength + 1e-9 && module === 0) {
+                            offset = pitch + clearance;
+                        }
+                    }
+                }
+                const moduleStart = offset >= pitch - 1e-9 ? pitch : 0;
+                if (load.carga.comp > moduleLength + 1e-9 ||
+                    offset < moduleStart - 1e-9 ||
+                    offset + load.carga.comp > moduleStart + moduleLength + 1e-9 ||
+                    (previous && (offset < previous.grid.rowOffsets[row] - 1e-9 ||
+                        offset + load.carga.comp > previous.grid.rowOffsets[row] + previous.carga.comp + 1e-9))) {
+                    valid = false;
+                    break;
+                }
+                offsets.push(offset);
+                if (!previous && !load.grid.lockSlotCount) cursor = offset + load.carga.comp + load.grid.gap;
+            }
+            load.grid.rowOffsets = offsets;
+            load.startOffset = offsets[0] ?? 0;
+            load.stackBaseHeight = previous ? previous.stackBaseHeight + previous.grid.maxStackHeight : 0;
+            load.grid.totalComp = offsets.length ? offsets[offsets.length - 1] + load.carga.comp - load.startOffset : 0;
+            positioned.set(load.compositionIndex, load);
+        });
+        const mesaComp = loads.reduce((end, load) => Math.max(end, load.startOffset + load.grid.totalComp), 0);
+        return { loads, totalComp: mesaComp, mesaComp, eixoComp: 0, allocations, valid };
+    }
+
     if (isCarreta) {
         const distributedLoads = loads.filter(load => load.grid.isDistributed);
         const hasLockAlignedLoads = loads.some(load => load.grid.lockSlotCount > 0);
@@ -2662,6 +2772,7 @@ function getLoadSequenceMetrics(tr, isCarreta) {
 
     // O peso gera alerta operacional, mas não deve ocultar a carga na prévia.
     const fitsCargoArea = sequence => {
+        if (tr.bitrem) return sequence.valid;
         if (isCarreta) return sequence.mesaComp <= tr.mesa + 1e-9;
         const axleArea = getPranchaAxleArea(tr);
         const mesaLimit = tr.tipo === 'reta' && sequence.eixoComp > 0
@@ -3150,12 +3261,18 @@ function updateTrailerInfo() {
     const placa = getActiveTrailerId();
     if (bdVeiculos[placa]) {
         currentTrailer = bdVeiculos[placa];
+        document.getElementById('bitrem_capacity_group').classList.toggle('hidden', !currentTrailer.bitrem);
+        if (currentTrailer.bitrem) {
+            bitremCapacity.value = bitremCapacities[placa];
+            const capacity = Number(bitremCapacity.value);
+            currentTrailer = { ...currentTrailer, cap: bitremCapacity.value && capacity > 0 && bitremCapacity.validity.valid ? capacity : NaN };
+        }
         tubeInputs.width.value = Math.round((currentTrailer.w_util || currentTrailer.w) * 1000);
         tubeInputs.length.value = getTubeLengthForTrailer(currentTrailer).toFixed(2);
-        tubeInputs.trailerCapacity.value = currentTrailer.cap.toFixed(1);
+        tubeInputs.trailerCapacity.value = Number.isFinite(currentTrailer.cap) ? currentTrailer.cap.toFixed(1) : '';
         infos.largura.value = currentTrailer.w.toFixed(2);
         infos.altura.value = currentTrailer.h.toFixed(2);
-        infos.mesa.value = currentTrailer.mesa.toFixed(2);
+        infos.mesa.value = currentTrailer.bitrem ? `2 × ${currentTrailer.bitrem.moduleLength.toFixed(2)}` : currentTrailer.mesa.toFixed(2);
         infos.areaCargaTotal.value = isMesaOnlyVehicle(currentTrailer)
             ? (currentTrailer.areaCargaTotal === undefined ? "-" : currentTrailer.areaCargaTotal.toFixed(2))
             : (currentTrailer.mesa + (currentTrailer.tipo === 'reta' ? 0 : getPranchaAxleArea(currentTrailer).length)).toFixed(2);
@@ -3188,6 +3305,7 @@ function updateTrailerInfo() {
         if (currentTrailer.tipo === 'vanderleia') tipoNome = "Vanderléia";
         if (currentTrailer.tipo === 'sider') tipoNome = "Carreta Sider";
         if (currentTrailer.tipo === 'caminhao') tipoNome = currentTrailer.nome;
+        if (currentTrailer.bitrem) tipoNome = currentTrailer.nome;
         const selectedVehicleCategory = [
             ['prancha', inputs.placa_prancha],
             ['carreta', inputs.placa_carreta],
@@ -3279,7 +3397,9 @@ const FLEET_YARD_MODELS = [
     ['caminhao_truck', 'Caminhão Truck'],
     ['carreta_padrao', 'Carreta Padrão'],
     ['prancha_reb_7_0', 'Prancha Rebaixada (mesa de 7 m)'],
-    ['prancha_reta_12_5', 'Prancha Reta']
+    ['bitrem_7', 'Bitrem 7 Eixos'],
+    ['prancha_reta_12_5', 'Prancha Reta'],
+    ['bitrem_9', 'Bitrem 9 Eixos']
 ];
 
 const fleetYardDialog = document.getElementById('fleet_yard');
@@ -4234,6 +4354,15 @@ function analyzeAndDraw() {
             iconColor = "text-amber-600";
         }
     }
+    if (tr.bitrem) {
+        aetMotivo += aetMotivo ? " " : "";
+        aetMotivo += "Bitrem ilustrativo: confira os eixos do cavalinho, engates, distribuição por eixo e autorização de circulação.";
+        if (!Number.isFinite(tr.cap)) aetMotivo += " Informe a capacidade útil para verificar o peso.";
+        if (!reqAET) {
+            alertClass = "bg-amber-50 border-amber-200 text-amber-800";
+            iconColor = "text-amber-600";
+        }
+    }
 
     const reducedClearance = !isCarreta && loadSequence.loads.some(load =>
         load.splitCoils
@@ -4292,7 +4421,7 @@ function analyzeAndDraw() {
 
     if (composicaoCargas.length === 0) {
         els.titleAet.textContent = tr.tipo === 'caminhao' ? "CARROCERIA VAZIA" : "CARRETA VAZIA"; 
-        els.descAet.textContent = "Adicione itens na composição de carga.";
+        els.descAet.textContent = tr.bitrem ? `Adicione itens na composição de carga. ${aetMotivo}` : "Adicione itens na composição de carga.";
         alertClass = "bg-slate-50 border-slate-200 text-slate-800";
         iconColor = "text-slate-500";
     } else if (reqAET) {
@@ -4322,7 +4451,9 @@ function analyzeAndDraw() {
     }
 
     let pctUso = (compTotalUsado / espacoDisponivel) * 100;
-    els.resCompTotal.textContent = `de ${espacoDisponivel.toFixed(2)}m (${isCarreta ? 'carroceria' : pos})`;
+    els.resCompTotal.textContent = tr.bitrem
+        ? `de ${espacoDisponivel.toFixed(2)}m (inclui engate; pisos: ${tr.areaCargaTotal.toFixed(2)}m)`
+        : `de ${espacoDisponivel.toFixed(2)}m (${isCarreta ? 'carroceria' : pos})`;
     els.resCompUso.textContent = `${compTotalUsado.toFixed(2)}m usados`;
     
     if (pctUso > 100) {
@@ -4334,8 +4465,8 @@ function analyzeAndDraw() {
         els.resCompUso.className = "text-[10px] font-bold text-blue-700";
     }
 
-    let pctPeso = (pesoTotal / tr.cap) * 100;
-    els.resPesoTotal.textContent = `de ${tr.cap.toFixed(1)}t`;
+    let pctPeso = Number.isFinite(tr.cap) && tr.cap > 0 ? (pesoTotal / tr.cap) * 100 : 0;
+    els.resPesoTotal.textContent = Number.isFinite(tr.cap) ? `de ${tr.cap.toFixed(1)}t` : 'Capacidade não informada';
     els.resPesoUso.textContent = `${pesoTotal.toFixed(2)}t total`;
     if (pctPeso > 100) {
         els.barPeso.style.width = '100%'; els.barPeso.className = "h-full bg-red-500 transition-all duration-500";
@@ -4543,17 +4674,17 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         return mesh(geom, material, x, y, z, group);
     }
     
-    function wheel(x,y,z,r=.48,width=.34,group=trailerGroup, connectAxle=true) {
+    function wheel(x,y,z,r=.48,width=.34,group=trailerGroup, connectAxle=true, wheelRim=rim, wheelCap=steel) {
         const wheelGroup = comparison ? new THREE.Group() : group;
         if (comparison) group.add(wheelGroup);
         const tire = mesh(new THREE.CylinderGeometry(r, r, width, 32, 1), rubber, x, y, z, wheelGroup);
         tire.rotation.z = Math.PI/2;
         
         const hubR = r * 0.55;
-        const hub = mesh(new THREE.CylinderGeometry(hubR, hubR, width*1.02, 24), rim, x, y, z, wheelGroup);
+        const hub = mesh(new THREE.CylinderGeometry(hubR, hubR, width*1.02, 24), wheelRim, x, y, z, wheelGroup);
         hub.rotation.z = Math.PI/2;
         
-        const centerCap = mesh(new THREE.CylinderGeometry(r*.2, r*.2, width*1.06, 16), steel, x, y, z, wheelGroup);
+        const centerCap = mesh(new THREE.CylinderGeometry(r*.2, r*.2, width*1.06, 16), wheelCap, x, y, z, wheelGroup);
         centerCap.rotation.z = Math.PI/2;
         
         const boltR = 0.04 * S;
@@ -4873,7 +5004,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         modelPromises.push(promise);
     }
 
-    function addChassisModel() {
+    function addChassisModel(moduleLength = mL, moduleFrontZ = shiftZ) {
         const loadChassis = () => loadTrailerChassis().then(source => {
             if (!isCurrent()) return;
 
@@ -4890,7 +5021,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             const bounds = new THREE.Box3().setFromObject(chassis);
             const size = bounds.getSize(new THREE.Vector3());
             const center = bounds.getCenter(new THREE.Vector3());
-            const lengthScale = mL / size.z;
+            const lengthScale = moduleLength / size.z;
             const scaleY = deckY / size.y;
             const widthScale = wT / size.x;
 
@@ -4898,7 +5029,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             chassis.position.set(
                 -center.x * widthScale,
                 -bounds.min.y * scaleY,
-                shiftZ - mL/2 - center.z * lengthScale
+                moduleFrontZ - moduleLength/2 - center.z * lengthScale
             );
 
             chassis.traverse(node => {
@@ -4912,7 +5043,6 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                     const material = original.clone();
                     const name = (material.name || '').toLowerCase();
                     const nodeName = (node.name || '').toLowerCase();
-
                     if (tr.tipo === 'vanderleia' && (/tyre|tire|rubber|rim|hub/.test(name) || /wheel|roda|pneu|eixo/.test(nodeName))) {
                         material.visible = false;
                         node.visible = false;
@@ -5195,6 +5325,130 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     if (isRigidTruck) {
         // A carroceria vem do modelo 3D; tampas e sinalização são desenhadas aqui.
         if (!tr.paredesFixas) drawRigidTruckBodywork();
+    } else if (tr.bitrem) {
+        const moduleLength = tr.bitrem.moduleLength * S;
+        const pitch = (tr.bitrem.moduleLength + tr.bitrem.gap) * S;
+        const tampH = 0.80*S, tampT = 0.03*S;
+        const includeSideboards = inputs.tampas.value === 'com';
+        const suspensionExtension = (tr.bitrem.gap / 2 + (tr.bitrem.axlesPerModule - 1) * 0.6 + 0.3) * S;
+        const chassisMetal = mat(0xf8fafc, 0.42, 0.3);
+        const fenderMetal = mat(0xf8fafc, 0.5, 0.25);
+        fenderMetal.side = THREE.DoubleSide;
+        const wheelMetal = mat(0xc3ccd3, 0.32, 0.65);
+
+        function drawBitremFender(axles, side) {
+            const profile = getBitremFenderProfile(axles, 0.48*S, 0.48*S, S);
+            const x1 = side*(wT/2 - 0.65*S);
+            const x2 = side*(wT/2 - 0.03*S);
+            const vertices = [];
+            const indices = [];
+            profile.forEach(({ z, y }) => {
+                vertices.push(x1,y,z, x2,y,z, x1,y+0.11*S,z, x2,y+0.11*S,z);
+            });
+            for (let i=0; i<profile.length-1; i++) {
+                const a=i*4, b=a+4;
+                indices.push(a,b,a+1, a+1,b,b+1, a+2,a+3,b+2, a+3,b+3,b+2,
+                    a,a+2,b, a+2,b+2,b, a+1,b+1,a+3, a+3,b+1,b+3);
+            }
+            const last = (profile.length-1)*4;
+            indices.push(0,1,2, 1,3,2, last,last+2,last+1, last+1,last+2,last+3);
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            const fender = mesh(geometry, fenderMetal, 0, 0, 0);
+            fender.name = 'bitrem_fender';
+            const rearZ = profile[0].z;
+            box(0.62*S,0.6*S,0.035*S,mudflapMat,(x1+x2)/2,0.43*S,rearZ);
+        }
+
+        for (let module = 0; module < 2; module++) {
+            const frontZ = shiftZ - module * pitch;
+            const centerZ = frontZ - moduleLength / 2;
+            const rearZ = frontZ - moduleLength;
+            drawWoodDeckSegment(wT, 0.24*S, moduleLength, 0, deckY - 0.12*S, centerZ, deckBase);
+            drawDeckDetails(wT, moduleLength, centerZ, deckY);
+            const axlePositions = getBitremAxleOffsets(tr.bitrem, module).map(offset => rearZ + offset*S);
+            const overlap = Math.max(0, suspensionExtension - tr.bitrem.gap*S);
+            const suspensionLength = module === 0 ? moduleLength + suspensionExtension : moduleLength - overlap;
+            const suspensionCenter = module === 0 ? centerZ - suspensionExtension/2 : centerZ - overlap/2;
+            box(1.45*S,0.12*S,1.3*S,chassisMetal,0,deckY-0.30*S,frontZ-0.75*S);
+            [-1, 1].forEach(side => {
+                const beamX = side*0.60*S;
+                box(0.10*S,0.32*S,suspensionLength,chassisMetal,beamX,deckY-0.40*S,suspensionCenter);
+                [deckY-0.25*S,deckY-0.55*S].forEach(y =>
+                    box(0.24*S,0.035*S,suspensionLength,chassisMetal,beamX,y,suspensionCenter));
+                const legZ = frontZ - 1.8*S;
+                box(0.13*S,0.72*S,0.15*S,chassisMetal,beamX,0.56*S,legZ);
+                box(0.30*S,0.07*S,0.32*S,chassisMetal,beamX,0.18*S,legZ);
+                const guardFront = frontZ - 2.15*S;
+                const guardRear = Math.max(...axlePositions) + 0.7*S;
+                if (guardFront > guardRear) {
+                    const guardX = side*(wT/2 - 0.06*S);
+                    const guardLength = guardFront - guardRear;
+                    [0.55,0.86].forEach(y => box(0.07*S,0.07*S,guardLength,chassisMetal,
+                        guardX,y*S,(guardFront+guardRear)/2));
+                    for (let i=0; i<=3; i++) {
+                        const z = guardRear + guardLength*i/3;
+                        box(0.07*S,0.38*S,0.07*S,chassisMetal,guardX,0.705*S,z);
+                        box(0.07*S,0.16*S,0.07*S,chassisMetal,guardX,0.94*S,z);
+                        box(wT/2-0.6*S,0.09*S,0.12*S,chassisMetal,
+                            side*(wT/2+0.6*S)/2,deckY-0.5*S,z);
+                    }
+                }
+                drawBitremFender(axlePositions, side);
+            });
+            const crossCount = Math.max(2, Math.ceil(suspensionLength/(1.4*S)));
+            for (let i=0; i<=crossCount; i++) {
+                const z = suspensionCenter - suspensionLength/2 + suspensionLength*i/crossCount;
+                box(wT*0.88,0.10*S,0.12*S,chassisMetal,0,deckY-0.29*S,z);
+            }
+            axlePositions.forEach((z, axle) => {
+                [-1, 1].forEach(side => {
+                    box(0.12*S,0.38*S,0.18*S,chassisMetal,side*0.60*S,0.73*S,z);
+                    box(0.15*S,0.07*S,0.9*S,frame,side*0.60*S,0.67*S,z);
+                });
+                [-1, 1].forEach(side => {
+                    const x = side * (wT/2 - 0.35*S);
+                    [-1, 1].forEach(twin => {
+                        const assembly = new THREE.Group();
+                        assembly.name = `bitrem_wheel_${module}_${axle}_${side}_${twin}`;
+                        trailerGroup.add(assembly);
+                        wheel(x + side*twin*0.15*S, 0.48*S, z, 0.48*S, 0.28*S, assembly, false, wheelMetal, wheelMetal);
+                    });
+                });
+                const axleMesh = mesh(new THREE.CylinderGeometry(0.12*S, 0.12*S, wT-0.7*S, 16),
+                    frame, 0, 0.48*S, z);
+                axleMesh.rotation.z = Math.PI/2;
+            });
+            const frontHeight = module === 0 ? tampH*1.5 : tampH;
+            box(wT, frontHeight, tampT, corrugatedMat, 0, deckY + frontHeight/2, frontZ - tampT/2);
+            box(wT, tampH, tampT, corrugatedMat, 0, deckY + tampH/2, rearZ + tampT/2);
+            if (includeSideboards) {
+                [-1,1].forEach(side => box(tampT, tampH, moduleLength - 2*tampT,
+                    corrugatedMat, side*(wT/2 - tampT/2), deckY + tampH/2, centerZ));
+            }
+            drawTrailerSideboardDetails(wT, moduleLength, deckY, tampH, tampT, centerZ, includeSideboards);
+            if (module === 1) {
+                drawTrailerRearDetails(wT, deckY, rearZ);
+                [-1,1].forEach(side => box(0.12*S,0.48*S,0.12*S,chassisMetal,
+                    side*wT*0.34,0.65*S,rearZ-0.14*S));
+                box(wT*0.88,0.12*S,0.12*S,chassisMetal,0,0.42*S,rearZ-0.14*S);
+            }
+        }
+        const couplingZ = shiftZ - moduleLength - tr.bitrem.gap*S/2;
+        const tongueStartZ = shiftZ - moduleLength + 0.9*S;
+        const secondFrontZ = shiftZ - pitch;
+        const tongueEndZ = secondFrontZ - 0.9*S;
+        const tongueLength = tongueStartZ - tongueEndZ;
+        [-1, 1].forEach(side => box(0.16*S, 0.16*S, tongueLength, chassisMetal,
+            side*0.26*S, deckY - 0.37*S, (tongueStartZ + tongueEndZ)/2));
+        box(0.68*S, 0.16*S, 0.18*S, chassisMetal, 0, deckY - 0.37*S, tongueEndZ);
+        const fifthWheel = mesh(new THREE.CylinderGeometry(0.46*S, 0.46*S, 0.09*S, 24),
+            steel, 0, deckY - 0.50*S, couplingZ);
+        fifthWheel.name = 'bitrem_fifth_wheel';
+        mesh(new THREE.CylinderGeometry(0.10*S, 0.10*S, 0.20*S, 16), steel,
+            0, deckY - 0.39*S, couplingZ);
     } else if (isCarreta) {
         rearStart += shiftZ;
         const deckCenterZ=-mL/2+shiftZ;
@@ -5572,6 +5826,26 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         function cargoBox(w,h,d,material,x=0,y=0,z=0){
             return mesh(new THREE.BoxGeometry(Math.max(.04,w),Math.max(.04,h),Math.max(.04,d)),material,x,y,z,baseItem);
         }
+        function cargoCorrugatedSurface(count, point, material) {
+            const vertices = [];
+            const indices = [];
+            const profile = [[0, 0], [0.18, 0], [0.32, 1], [0.68, 1], [0.82, 0], [1, 0]];
+            for (let rib = 0; rib < count; rib++) {
+                profile.forEach(([fraction, depth]) => {
+                    const along = (rib + fraction) / count;
+                    vertices.push(...point(along, depth, 0), ...point(along, depth, 1));
+                });
+                for (let segment = 0; segment < profile.length - 1; segment++) {
+                    const i = rib * profile.length * 2 + segment * 2;
+                    indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+                }
+            }
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            return mesh(geometry, material, 0, 0, 0, baseItem);
+        }
         function cylinderAlongZ(radius,length,material,x,y,z,segments=32){
             const c=mesh(new THREE.CylinderGeometry(radius,radius,length,segments),material,x,y,z,baseItem);
             c.rotation.x=Math.PI/2; return c;
@@ -5784,7 +6058,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             doorLabel.position.set(cW*0.22,-cH*0.16,cL*0.505);
             baseItem.add(doorLabel);
         } else if (CONTAINER_LOAD_TYPES.has(carga.type)){
-            let contColor = 0x176b87; 
+            let contColor = 0x15304f;
             let logoColor = "#000000";
             
             if (REEFER_LOAD_TYPES.has(carga.type) || carga.type === 'container_insulated_40') contColor = 0xe0e5e8;
@@ -5795,7 +6069,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             else if (carga.armador === 'cma') { contColor = 0x0f2142; logoColor = "#ffffff"; }
 
             const contMat = mat(contColor);
+            contMat.side = THREE.DoubleSide;
             const ribD = 0.035 * S;
+            const containerFrame = contMat.clone();
+            containerFrame.color.multiplyScalar(0.75);
+            const doorMetal = mat(0xb9c3cb,0.42,0.25);
             const steelBlue = mat(0x263e5b,0.5,0.45);
             const containerWood = mat(0x92704a,0.78,0.12);
             const doorMat = mat(0x52667a,0.58,0.34);
@@ -5847,19 +6125,31 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                 });
                 cargoBox(tankRadius*0.42,cH*0.14,tankRadius*0.42,steelBlue,0,cH*0.4,0);
             } else {
-                const bodyHeight=isSideOpen?cH*0.12:cH;
-                cargoBox(cW-2*ribD,bodyHeight,cL,contMat,0,isSideOpen?-cH*0.44:0,0);
-                const ribs=Math.max(8,Math.min(64,Math.floor(cL/.22)));
-                const ribMat = mat(contColor);
-
-                for (let i=0;i<=ribs;i++){
-                    const z=-cL/2+i*cL/ribs;
-                    [-1,1].forEach(side=>{
-                        if (!isSideOpen || side<0){
-                            cargoBox(ribD,cH*.94,.035*S,ribMat,side*(cW/2-ribD/2),isSideOpen?-cH*0.05:0,z);
-                        }
+                const rail = Math.min(0.08*S, cW*0.06, cH*0.06, cL*0.06);
+                const recess = Math.min(0.045*S, cW*0.025);
+                const bodyHeight=isSideOpen?cH*0.12:cH-2*rail-2*recess;
+                cargoBox(cW-2*recess,bodyHeight,cL-2*rail,contMat,0,isSideOpen?-cH*0.44:0,0);
+                const ribs=Math.max(8,Math.min(64,Math.round(cL/(0.30*S))));
+                [-1,1].forEach(side => {
+                    if (!isSideOpen || side < 0) {
+                        cargoCorrugatedSurface(ribs, (along, raised, across) => [
+                            side*(cW/2 - recess*(1-raised)),
+                            (across-0.5)*(cH-2*rail),
+                            (along-0.5)*(cL-2*rail)
+                        ], contMat);
+                    }
+                    [-1,1].forEach(end => {
+                        cargoBox(rail, cH, rail, containerFrame, side*(cW-rail)/2, 0, end*(cL-rail)/2);
+                        [-1,1].forEach(vertical => {
+                            cargoBox(rail*1.35,rail*1.35,rail*1.35,containerFrame,
+                                side*(cW-rail)/2,vertical*(cH-rail)/2,end*(cL-rail)/2);
+                        });
                     });
-                }
+                    [-1,1].forEach(vertical =>
+                        cargoBox(rail,rail,cL,containerFrame,side*(cW-rail)/2,vertical*(cH-rail)/2,0));
+                });
+                [-1,1].forEach(end => [-1,1].forEach(vertical =>
+                    cargoBox(cW,rail,rail,containerFrame,0,vertical*(cH-rail)/2,end*(cL-rail)/2)));
                 if (isSideOpen){
                     cargoBox(cW,cH*.94,ribD,contMat,0,0,-cL/2+ribD/2);
                     cargoBox(cW,cH*.94,ribD,contMat,0,0,cL/2-ribD/2);
@@ -5882,9 +6172,14 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                     }
                 }
 
-                const roofMat=isHardTop?steelBlue:contMat;
+                const roofMat=isHardTop?containerFrame:contMat;
                 if (!isOpenTop){
-                    cargoBox(cW*.98,.08*S,cL*.98,roofMat,0,cH/2,0);
+                    cargoBox(cW-2*rail,recess,cL-2*rail,roofMat,0,cH/2-recess*1.5,0);
+                    cargoCorrugatedSurface(ribs, (along, raised, across) => [
+                        (across-0.5)*(cW-2*rail),
+                        cH/2 - rail/2 - recess*(1-raised),
+                        (along-0.5)*(cL-2*rail)
+                    ], roofMat);
                 } else {
                     cargoBox(cW*.06,.08*S,cL*.98,steelBlue,-cW*.47,cH/2,0);
                     cargoBox(cW*.06,.08*S,cL*.98,steelBlue,cW*.47,cH/2,0);
@@ -5913,16 +6208,35 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                     }
                 }
 
-                for (let end of [-1,1]){
-                    cargoBox(cW*0.96,cH*.94,ribD,doorMat,0,0,end*(cL/2-ribD));
-                    for (let i=0;i<5;i++){
-                        const x=-cW*0.36+i*cW*0.18;
-                        cargoBox(cW*0.025,cH*.86,ribD*1.5,steelBlue,x,0,end*(cL/2+ribD*0.55));
-                    }
-                    cargoBox(cW*0.9,cH*.045,ribD*1.5,steelBlue,0,cH*0.24,end*(cL/2+ribD*0.55));
-                    cargoBox(cW*0.9,cH*.045,ribD*1.5,steelBlue,0,-cH*0.24,end*(cL/2+ribD*0.55));
-                    if (isDoubleDoor){
-                        cargoBox(cW*0.04,cH*.72,ribD*2.1,bumperWhite,0,0,end*(cL/2+ribD));
+                for (const end of [-1,1]) {
+                    const doorZ = end*(cL/2-rail*0.55);
+                    if (end < 0 || isDoubleDoor) {
+                        cargoBox(cW-2*rail,cH-2*rail,rail*0.55,containerFrame,0,0,doorZ);
+                        [-1,1].forEach(side => {
+                            const x = side*cW*0.24;
+                            cargoBox(cW*0.45,cH-3*rail,rail*0.55,contMat,x,0,doorZ + end*rail*0.25);
+                            [-0.29,0,0.29].forEach(y =>
+                                cargoBox(cW*0.43,rail*0.38,rail*0.48,containerFrame,x,y*cH,doorZ + end*rail*0.55));
+                            [-0.34,-0.11,0.11,0.34].filter(value => Math.sign(value) === side).forEach(value => {
+                                const rodX = value*cW;
+                                const rodZ = end*(cL/2 + rail*0.14);
+                                mesh(new THREE.CylinderGeometry(rail*0.18,rail*0.18,cH*0.84,12),
+                                    doorMetal,rodX,0,rodZ,baseItem);
+                                [-0.37,-0.12,0.14,0.37].forEach(y =>
+                                    cargoBox(rail*0.5,rail*0.35,rail*0.5,doorMetal,rodX,y*cH,rodZ));
+                                cargoBox(cW*0.11,rail*0.18,rail*0.3,doorMetal,
+                                    rodX+side*cW*0.04,-cH*0.16,rodZ+end*rail*0.16);
+                            });
+                            [-0.30,0,0.30].forEach(y =>
+                                cargoBox(rail*0.65,rail*0.55,rail*0.45,doorMetal,
+                                    side*(cW/2-rail*0.8),y*cH,doorZ+end*rail*0.5));
+                        });
+                    } else {
+                        cargoCorrugatedSurface(8, (along, raised, across) => [
+                            (along-0.5)*(cW-2*rail),
+                            (across-0.5)*(cH-2*rail),
+                            end*(cL/2-rail*0.5-recess*(1-raised))
+                        ], contMat);
                     }
                 }
 
@@ -5944,6 +6258,40 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                         cargoBox(cW*.3,.1*S,cW*.24,steelBlue,0,cH/2+.06*S,z);
                         cargoBox(cW*.16,.16*S,cW*.12,doorMat,0,cH/2+.17*S,z);
                     }
+                }
+
+                if (carga.armador === 'generico') {
+                    const serialCanvas = document.createElement('canvas');
+                    serialCanvas.width = 512; serialCanvas.height = 512;
+                    const label = serialCanvas.getContext('2d');
+                    label.fillStyle = contColor === 0xe0e5e8 ? '#1e293b' : '#f8fafc';
+                    label.textAlign = 'left';
+                    label.font = 'bold 42px monospace';
+                    label.fillText('TVRU 123456 0', 16, 76);
+                    label.fillText(carga.type.includes('_40') ? '45G1' : carga.type.includes('_10') ? '12G1' : '22G1', 16, 135);
+                    label.font = 'bold 34px monospace';
+                    label.fillText('TARE   -- KG', 16, 215);
+                    label.fillText('MAX GR -- KG', 16, 267);
+                    label.font = 'bold 30px sans-serif';
+                    label.fillText('ILUSTRATIVO', 16, 350);
+                    const serialTexture = new THREE.CanvasTexture(serialCanvas);
+                    serialTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                    if (comparison) comparison.textures.push(serialTexture);
+                    const serialMaterial = new THREE.MeshBasicMaterial({
+                        map: serialTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide
+                    });
+                    serialMaterial.userData.ownedTexture = serialTexture;
+                    [-1,1].forEach(side => {
+                        if (isSideOpen && side > 0) return;
+                        const serial = new THREE.Mesh(new THREE.PlaneGeometry(cH*0.55,cH*0.55),serialMaterial);
+                        serial.position.set(side*(cW/2 + 0.008*S),cH*0.19,-cL/2 + rail + cH*0.32);
+                        serial.rotation.y = side*Math.PI/2;
+                        baseItem.add(serial);
+                    });
+                    const doorSerial = new THREE.Mesh(new THREE.PlaneGeometry(cW*0.40,cH*0.37),serialMaterial);
+                    doorSerial.position.set(-cW*0.24,cH*0.17,-cL/2 - 0.008*S);
+                    doorSerial.rotation.y = Math.PI;
+                    baseItem.add(doorSerial);
                 }
             }
 
@@ -5969,8 +6317,18 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                 } else if (carga.armador === 'msc') {
                     ctx.font = 'bold 180px "Impact", sans-serif'; ctx.fillText('msc', 512, 128);
                 } else if (carga.armador === 'hapag') {
-                    ctx.font = 'bold 120px "Arial", sans-serif'; ctx.fillText('Hapag-Lloyd', 512 + 100, 128);
-                    ctx.fillStyle = '#00539c'; ctx.fillRect(80, 50, 120, 156);
+                    ctx.font = 'bold 120px "Arial", sans-serif'; ctx.fillText('Hapag-Lloyd', 640, 128);
+                    ctx.save();
+                    ctx.translate(40, 27);
+                    ctx.scale(2.2, 2.7);
+                    ctx.beginPath();
+                    ctx.moveTo(5, 37); ctx.lineTo(37, 0); ctx.lineTo(67, 0);
+                    ctx.lineTo(47, 32); ctx.lineTo(55, 32); ctx.lineTo(74, 0);
+                    ctx.lineTo(103, 0); ctx.lineTo(83, 32); ctx.lineTo(103, 32);
+                    ctx.lineTo(97, 47); ctx.lineTo(75, 47); ctx.lineTo(91, 72);
+                    ctx.lineTo(62, 72); ctx.lineTo(44, 48); ctx.lineTo(38, 48);
+                    ctx.lineTo(55, 72); ctx.lineTo(22, 72); ctx.closePath(); ctx.fill();
+                    ctx.restore();
                 } else if (carga.armador === 'evergreen') {
                     ctx.font = 'bold 120px "Arial Black", sans-serif'; ctx.fillText('EVERGREEN', 512, 128);
                 } else if (carga.armador === 'cma') {
@@ -5979,7 +6337,9 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
                 const tex = new THREE.CanvasTexture(canvas);
                 tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+                if (comparison) comparison.textures.push(tex);
                 const logoMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+                logoMat.userData.ownedTexture = tex;
                 
                 const logoW = cL * 0.8;
                 const logoH = logoW * (256/1024);
@@ -6293,7 +6653,8 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                 const rowW = rowItems * footprintW + Math.max(0, rowItems - 1) * grid.gap * S;
                 
                 const itemX = grid.centerX * S - rowW / 2 + footprintW / 2 + c * (footprintW + grid.gap * S);
-                const itemZ = loadZ_start - footprintL / 2 - r * (footprintL + grid.gap * S);
+                const rowOffset = grid.rowOffsets ? grid.rowOffsets[r] - startOffset : r * (carga.comp + grid.gap);
+                const itemZ = loadZ_start - footprintL / 2 - rowOffset * S;
                 for (let layer = 0; layer < getStackCount(carga, i, grid.camadas); layer++) {
                     const inst = baseItem.clone();
                     inst.position.set(itemX, loadY + layer * cH, itemZ);
@@ -6735,7 +7096,7 @@ function drawTubeRear2D(ctx, canvas, tr, pos, isCarreta) {
 
 function drawCargoRect(ctx, x, y, w, h, carga) {
     if (CONTAINER_LOAD_TYPES.has(carga.type)) {
-        let color = carga.type === 'container_mae' ? 'rgba(159,8,20,0.8)' : 'rgba(23,107,135,0.7)';
+        let color = carga.type === 'container_mae' ? 'rgba(159,8,20,0.8)' : 'rgba(21,48,79,0.8)';
         if (carga.type !== 'container_mae') {
             if (carga.armador === 'maersk') color = 'rgba(224,229,232,0.9)';
             if (carga.armador === 'msc') color = 'rgba(214,195,127,0.9)';
@@ -6803,12 +7164,25 @@ function drawSide2D(ctx, canvas, tr, pos, isCarreta) {
     }
 
     const pL = isCarreta ? 0 : tr.pescoco * scale;
-    const pH = (isRigid ? tr.h : 1.6) * scale; 
+    const pH = (isRigid || tr.bitrem ? tr.h : 1.6) * scale;
     const hT = tr.h * scale; 
     const mL = tr.mesa * scale;
 
     ctx.fillStyle = '#475569';
-    if (isCarreta) {
+    if (tr.bitrem) {
+        const moduleLength = tr.bitrem.moduleLength * scale;
+        const pitch = (tr.bitrem.moduleLength + tr.bitrem.gap) * scale;
+        for (let module = 0; module < 2; module++) {
+            const rear = startX - module * pitch - moduleLength;
+            ctx.fillRect(rear, groundY - pH, moduleLength, 0.3*scale);
+            getBitremAxleOffsets(tr.bitrem, module).forEach(offset => drawWheel(rear + offset*scale));
+        }
+        const couplingX = startX - moduleLength - tr.bitrem.gap*scale/2;
+        const tongueStartX = startX - moduleLength + 0.9*scale;
+        const tongueEndX = startX - pitch - 0.9*scale;
+        ctx.fillRect(tongueEndX, groundY - pH + 0.29*scale, tongueStartX - tongueEndX, 0.16*scale);
+        ctx.fillRect(couplingX - 0.46*scale, groundY - pH + 0.455*scale, 0.92*scale, 0.09*scale);
+    } else if (isCarreta) {
         ctx.fillRect(startX - mL, groundY - pH, mL, 0.3*scale);
         if (isRigid) {
             for (let i=0; i<tr.rearAxles; i++) drawWheel(startX - mL + (1 + i*1.3)*scale, tr.wheelR / 0.5);
@@ -6893,7 +7267,8 @@ function drawSide2D(ctx, canvas, tr, pos, isCarreta) {
         const currentX = loadFrontX-startOffset*scale;
         
         for (let r = 0; r < grid.rows; r++) {
-            const itemX = currentX - cL - r * (carga.comp + grid.gap) * scale;
+            const rowOffset = grid.rowOffsets ? grid.rowOffsets[r] - startOffset : r * (carga.comp + grid.gap);
+            const itemX = currentX - cL - rowOffset * scale;
             const firstBaseIndex = r * grid.maxCols;
             const rowStackHeight = cH * getStackCount(carga, firstBaseIndex, grid.camadas);
             drawCargoRect(ctx, itemX, baseY - rowStackHeight, cL, rowStackHeight, carga);
@@ -7195,6 +7570,7 @@ function setCargaTab(tab) {
             carreta: inputs.placa_carreta.value,
             caminhao: inputs.placa_caminhao.value,
             motorista: document.getElementById('input_motorista').value,
+            bitremCapacidade: currentTrailer.bitrem ? bitremCapacity.value : undefined,
             vehicleTab: document.querySelector('[data-vehicle-tab][aria-selected="true"]')?.dataset.vehicleTab
         };
         if (!TUBE_TRAILER_IDS.has(getActiveTrailerId())) {
@@ -7206,6 +7582,10 @@ function setCargaTab(tab) {
         inputs.placa_prancha.value = cargoTrailerSelectionBeforeTubes.prancha;
         inputs.placa_carreta.value = cargoTrailerSelectionBeforeTubes.carreta;
         inputs.placa_caminhao.value = cargoTrailerSelectionBeforeTubes.caminhao || '';
+        if (bdVeiculos[inputs.placa_carreta.value]?.bitrem &&
+            cargoTrailerSelectionBeforeTubes.bitremCapacidade !== undefined) {
+            bitremCapacities[inputs.placa_carreta.value] = cargoTrailerSelectionBeforeTubes.bitremCapacidade;
+        }
         setVehicleSelectorTab(cargoTrailerSelectionBeforeTubes.vehicleTab ||
             (cargoTrailerSelectionBeforeTubes.carreta ? 'carreta' : 'prancha'));
         cargoTrailerSelectionBeforeTubes = null;
@@ -7462,6 +7842,7 @@ function capturePlanState() {
             carreta: inputs.placa_carreta.value,
             caminhao: inputs.placa_caminhao.value,
             motorista: document.getElementById('input_motorista').value,
+            bitremCapacidade: currentTrailer.bitrem ? bitremCapacity.value : undefined,
             posicao: inputs.posicao.value,
             tampas: inputs.tampas.value
         },
@@ -7528,6 +7909,12 @@ function validatePlanState(state) {
     if ([state.cargo.pesoUnit, state.generalCargo?.pesoUnit].some(unit => unit !== undefined && !['kg', 't'].includes(unit))) {
         throw new Error('Este planejamento contém uma unidade de peso inválida.');
     }
+    if (state.trailer.bitremCapacidade !== undefined &&
+        (typeof state.trailer.bitremCapacidade !== 'string' ||
+         (state.trailer.bitremCapacidade !== '' &&
+          (!Number.isFinite(Number(state.trailer.bitremCapacidade)) || Number(state.trailer.bitremCapacidade) <= 0)))) {
+        throw new Error('Este planejamento contém uma capacidade de bitrem inválida.');
+    }
     const validVehicleTabs = ['cavalinho', 'prancha', 'carreta', 'caminhao'];
     if (!validVehicleTabs.includes(state.vehicleTab) ||
         !CAB_MODELS[state.trailer.cavalinho] ||
@@ -7567,6 +7954,9 @@ function restorePlanState(state) {
     inputs.cavalinho.value = state.trailer.cavalinho;
     inputs.placa_prancha.value = state.trailer.prancha || '';
     inputs.placa_carreta.value = state.trailer.carreta || '';
+    if (bdVeiculos[state.trailer.carreta]?.bitrem) {
+        bitremCapacities[state.trailer.carreta] = state.trailer.bitremCapacidade || '';
+    }
     inputs.placa_caminhao.value = state.trailer.caminhao || '';
     document.getElementById('input_motorista').value = state.trailer.motorista ?? 'motorista_1';
     setVehicleSelectorTab(state.vehicleTab);
@@ -7774,6 +8164,11 @@ document.getElementById('plan_save').addEventListener('click', async () => {
     const name = document.getElementById('plan_name').value.trim();
     if (!name || name.length > 100) {
         setSupabaseStatus('Informe um nome de até 100 caracteres para o planejamento.', true);
+        return;
+    }
+    if (currentTrailer.bitrem && bitremCapacity.value && !bitremCapacity.checkValidity()) {
+        bitremCapacity.reportValidity();
+        setSupabaseStatus('Informe uma capacidade válida para o bitrem antes de salvar.', true);
         return;
     }
 

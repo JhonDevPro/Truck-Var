@@ -133,7 +133,14 @@
                                 <option value="carreta_padrao" selected>Carreta Padrão (14m)</option>
                                 <option value="carreta_vand">Carreta Vanderléia (14m)</option>
                                 <option value="carreta_sider">Carreta Sider (14m)</option>
+                                <option value="bitrem_7">Bitrem 7 Eixos (2 × 20 pés)</option>
+                                <option value="bitrem_9">Bitrem 9 Eixos (2 × 40 pés)</option>
                             </select>
+                            <div id="bitrem_capacity_group" class="hidden mt-2">
+                                <label for="bitrem_capacity" class="block text-xs font-bold text-amber-800 mb-1">Capacidade útil do conjunto (t)</label>
+                                <input id="bitrem_capacity" type="number" min="0.01" step="any" placeholder="Informe a capacidade" class="w-full rounded-md border border-amber-300 px-3 py-2 text-sm bg-white">
+                                <p class="text-[10px] text-amber-900 mt-1">Informe a capacidade real. A composição é ilustrativa; confira eixos, dimensões, engates e autorização de circulação.</p>
+                            </div>
                             <p id="tube_trailer_rule" class="hidden mt-2 text-[10px] font-semibold text-amber-900">Para tubos, use somente carretas de 14 m ou 15 m. O comprimento dos tubos é ajustado automaticamente para não encostar nas tampas.</p>
                         </div>
                         <div id="panel_caminhao" role="tabpanel" aria-labelledby="tab_caminhao" class="hidden">

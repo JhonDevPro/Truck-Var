@@ -1,4 +1,4 @@
-const CACHE_NAME = 'felka-cargas-v39';
+const CACHE_NAME = 'felka-cargas-v40';
 const APP_SHELL = [
     './',
     './index.html',
