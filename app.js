@@ -162,7 +162,12 @@ const RIGID_VEHICLE_MODELS = {
         wheels: { z: [0.54, -1.34], radius: 0.25, innerX: 0.5 },
         animationWheels: { z: [0.54, -1.34], y: 0.25, radius: 0.25, minX: 0.5, meshes: /^WHEEL_/ },
         cabLight: { x: 0, y: 1.3, z: 0.53 },
-        driver: { x: -0.48, y: 1.4, z: 1.45, wheel: { y: 1.65, z: 0.85, tilt: 35, radius: 0.18 } },
+        driver: { x: 0.48, y: 1.4, z: 1.45, wheel: { y: 1.65, z: 0.85, tilt: 35, radius: 0.18 } },
+        cabConversion: {
+            offsetX: 0.624,
+            move: /^(STEER_|METERUNIT_|METER_WINDOW_|ARROW_|meter_odo|SIDEBRAKE_2_|TURNSIGNAL_(LEFT|RIGHT)_2_|PEDAL_2_|INT_DASH1_SUB1_)/,
+            mirror: /^(INT_DASH_SUB[01]_|INT_DASH1_SUB0_|ICONS01_)/
+        },
         brighten: true,
         glassMaterial: /^windscreen\.2$/,
         paints: []
@@ -1107,7 +1112,12 @@ const DRIVER_MODEL = { height: 1.72, poseTime: 1 };
 const DRIVER_MODELS = {
     motorista_jhon: {
         url: './model.glb', compressedUrl: './modelos/motorista-jhon.glb.bin', poseReference: 'motorista_1',
-        vehicleOffsets: { truck: { y: 0.13, z: -0.17 }, toco: { y: 0.13, z: -0.17 } }
+        elbowPole: { x: 0.3, y: -1, z: -1.2 },
+        vehicleOffsets: {
+            truck: { y: 0.13, z: -0.17 }, toco: { y: 0.13, z: -0.17 },
+            scania_s_730: { y: 0, z: -0.10 },
+            vuc_honda: { y: 0, z: -0.15 }, saveiro: { y: 0, z: -0.10 }
+        }
     },
     motorista_1: { url: './motoristas/motorista.glb', compressedUrl: './modelos/motorista.glb.bin' },
     motorista_2: { url: './motoristas/motorista-2.glb', compressedUrl: './modelos/motorista-2.glb.bin' }
@@ -1242,13 +1252,14 @@ function bakeDriver(rig, layout) {
     const grip = THREE.MathUtils.degToRad(wheel.grip ?? 60);
     const rimUp = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
     const center = new THREE.Vector3(0, wheel.y - layout.y, layout.z - wheel.z);
+    const pole = DRIVER_MODELS[rig.id].elbowPole ?? { x: 0.6, y: -1, z: -0.35 };
     [['Left', 1], ['Right', -1]].forEach(([side, sign]) => {
         const point = center.clone()
             .addScaledVector(new THREE.Vector3(sign, 0, 0), Math.sin(grip) * wheel.radius)
             .addScaledVector(rimUp, Math.cos(grip) * wheel.radius);
         reachDriverHand(
             rig, side, hips.clone().addScaledVector(point, 1 / scale),
-            new THREE.Vector3(sign * 0.6, -1, -0.35)
+            new THREE.Vector3(sign * pole.x, pole.y, pole.z)
         );
         const hand = bones[`${side}Hand`];
         hand.rotateY(sign * (layout.handTwist ?? 0));
@@ -1301,10 +1312,14 @@ function getVehicleDriver(rig, vehicleId, layout) {
     return driverBakes.get(key).clone(true);
 }
 
+function getPositionedDriverLayout(rig, vehicleId, layout) {
+    const offset = DRIVER_MODELS[rig.id].vehicleOffsets?.[vehicleId];
+    return offset ? { ...layout, y: layout.y + offset.y, z: layout.z + offset.z } : layout;
+}
+
 function addRigidVehicleDriver(root, rig, vehicleId, layout) {
     const front = new THREE.Box3().setFromObject(root).max.z;
-    const offset = DRIVER_MODELS[rig.id].vehicleOffsets?.[vehicleId];
-    const positionedLayout = offset ? { ...layout, y: layout.y + offset.y, z: layout.z + offset.z } : layout;
+    const positionedLayout = getPositionedDriverLayout(rig, vehicleId, layout);
     const driver = getVehicleDriver(rig, vehicleId, positionedLayout);
     driver.position.set(positionedLayout.x, positionedLayout.y, front - positionedLayout.z);
     root.add(driver);
@@ -1314,9 +1329,10 @@ function addRigidVehicleDriver(root, rig, vehicleId, layout) {
 function addCabDriver(cab, rig, vehicleId, layout, scale) {
     cab.updateMatrixWorld(true);
     const front = new THREE.Box3().setFromObject(cab).max.z;
-    const driver = getVehicleDriver(rig, vehicleId, layout);
+    const positionedLayout = getPositionedDriverLayout(rig, vehicleId, layout);
+    const driver = getVehicleDriver(rig, vehicleId, positionedLayout);
     const placement = new THREE.Matrix4().compose(
-        new THREE.Vector3(layout.x * scale, layout.y * scale, front - layout.z * scale),
+        new THREE.Vector3(positionedLayout.x * scale, positionedLayout.y * scale, front - positionedLayout.z * scale),
         new THREE.Quaternion(),
         new THREE.Vector3(scale, scale, scale)
     );
@@ -1559,6 +1575,29 @@ function rigidGeometrySubset(geometry, indices) {
     return result;
 }
 
+function prepareRigidVehicleGeometry(mesh, cfg) {
+    const geometry = mesh.geometry.clone();
+    geometry.applyMatrix4(mesh.matrixWorld);
+    const mirrorCab = cfg.cabConversion?.mirror.test(mesh.name) ?? false;
+    if (mirrorCab) {
+        geometry.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1));
+    } else if (cfg.cabConversion?.move.test(mesh.name)) {
+        geometry.translate(cfg.cabConversion.offsetX, 0, 0);
+    }
+    if ((mesh.matrixWorld.determinant() < 0) !== mirrorCab) {
+        if (!geometry.index) {
+            geometry.setIndex(Array.from({ length: geometry.attributes.position.count }, (_, i) => i));
+        }
+        const index = geometry.index;
+        for (let i = 0; i < index.count; i += 3) {
+            const second = index.getX(i + 1);
+            index.setX(i + 1, index.getX(i + 2));
+            index.setX(i + 2, second);
+        }
+    }
+    return geometry;
+}
+
 // Remodela um caminhão 3D: a carroceria passa a ter exatamente o comprimento, a largura e a
 // altura de piso de `spec`, mantendo cabine e rodas com as proporções originais. O resultado
 // fica em metros, com a frente da carroceria em z = 0 e a traseira em z = -spec.mesa.
@@ -1660,16 +1699,7 @@ function buildRigidVehicle(source, cfg, spec, ivecoLogo) {
     const wheelGeometries = cfg.animationWheels.z.map(() => new Map());
     const wheelTireBounds = cfg.animationWheels.z.map(() => new THREE.Box3());
     meshes.forEach(mesh => {
-        const geometry = mesh.geometry.clone();
-        geometry.applyMatrix4(mesh.matrixWorld);
-        if (mesh.matrixWorld.determinant() < 0 && geometry.index) {
-            const index = geometry.index;
-            for (let i = 0; i < index.count; i += 3) {
-                const second = index.getX(i + 1);
-                index.setX(i + 1, index.getX(i + 2));
-                index.setX(i + 2, second);
-            }
-        }
+        const geometry = prepareRigidVehicleGeometry(mesh, cfg);
 
         const hiddenInTransport = cfg.animationWheels.hiddenMeshes?.test(mesh.name);
         const subsets = hiddenInTransport ? null : splitRigidWheelGeometry(geometry, mesh, cfg);

@@ -32,7 +32,9 @@ Use **Escuro/Claro** na barra superior para alternar o tema; a preferência fica
 
 As câmeras das vistas 3D permanecem acima do chão durante a órbita e o deslocamento.
 
-O seletor **Motorista** inicia com **Motorista Jhon**, disponível nos caminhões e nos cavalinhos que já exibiam motoristas. Os modelos **Cavalinho atual** e **Tractor Cab Burnout 3** continuam sem motorista na visualização. Os dois motoristas anteriores e a opção sem motorista continuam disponíveis; planejamentos salvos mantêm a seleção registrada.
+O seletor **Motorista** inicia com **Motorista Jhon**, disponível nos caminhões e nos cavalinhos que já exibiam motoristas, com os cotovelos levemente flexionados em direção ao volante. Os modelos **Cavalinho atual** e **Tractor Cab Burnout 3** continuam sem motorista na visualização. Os dois motoristas anteriores e a opção sem motorista continuam disponíveis; planejamentos salvos mantêm a seleção registrada.
+
+Na VUC Honda, o motorista, o volante, os instrumentos e os pedais ficam à esquerda do veículo, sem espelhar a carroceria original.
 
 ## Planejamento de cargas e tubos
 
