@@ -4846,15 +4846,17 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         ];
         const postCount = Math.max(4,Math.ceil(length/(1.6*S)));
         const sideX = width/2-thickness/2;
-        const detailOffset = 0.015*S; // Offset para evitar z-fighting
+        const detailOffset = 0.025*S; // Offset mais profundo para evitar z-fighting completamente
 
         if (includeSides){
             [-1,1].forEach(side=>{
                 railY.forEach(y=>{
+                    // Sarrafos laterais com offset bem separado
                     box(thickness*1.35,railHeight,length,railMat,side*sideX,y,centerZ+side*detailOffset);
                 });
                 for (let i=0;i<=postCount;i++){
                     const z=centerZ-length/2+length*i/postCount;
+                    // Postes verticais também com offset
                     box(postWidth,height,thickness*1.7,railMat,side*sideX,deckY+height/2,z);
                 }
             });
@@ -4863,13 +4865,16 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         [-1,1].forEach(end=>{
             const z=centerZ+end*(length/2-thickness/2);
             railY.forEach(y=>{
+                // Barras de topo/fundo com offset adequado
                 box(width,railHeight,thickness*1.35,railMat,0,y,z+end*detailOffset);
             });
             [-1,1].forEach(side=>{
+                // Postes de canto com offset bem separado
                 box(postWidth,height,thickness*1.7,railMat,side*sideX,deckY+height/2,z);
             });
             for (let i=1;i<=3;i++){
                 const x=-width/2+width*i/4;
+                // Frisos transversais com offset
                 box(postWidth,height*0.72,thickness*1.5,railMat,x,deckY+height*0.52,z);
             }
         });
@@ -5557,10 +5562,21 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const reflectiveRectWidth = 0.25*S;
         const reflectiveStartY = deckY - 0.10*S;
         
-        const bitremRectCountPerSide = Math.floor((bitremTotalLength - 0.3*S) / reflectiveRectWidth);
+        // Ponto de início (frente do primeiro módulo)
+        const bitremFrontZ = shiftZ;
+        // Ponto de fim (traseira do segundo módulo)
+        const bitremRearZ = shiftZ - bitremTotalLength;
+        
+        // Calcular quantos retângulos cabem (sem espaço entre)
+        const bitremRectCountPerSide = Math.floor(bitremTotalLength / reflectiveRectWidth);
         
         for (let i = 0; i < bitremRectCountPerSide; i++) {
-            const z = shiftZ - moduleLength - tr.bitrem.gap*S/2 - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+            // Distribuir uniformemente do início ao fim
+            const z = bitremFrontZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+            
+            // Garantir que não saia da traseira
+            if (z < bitremRearZ) break;
+            
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
             
