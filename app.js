@@ -5042,15 +5042,24 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         }
         drawTrailerSideboardDetails(wT, mL, deckY, tampH, tampT, deckCenterZ, includeSideboards);
 
-        // Sinalização vermelha e branca colada na lateral, na linha do assoalho.
-        const stripCount = Math.max(2, Math.round(tr.mesa / 0.4));
-        const stripLength = (mL - 0.3*S) / stripCount;
-        const stripThickness = 0.012*S;
-        for (let i = 0; i < stripCount; i++) {
-            const z = shiftZ - 0.15*S - stripLength*(i + 0.5);
+        // Fita refletiva lateral (vermelha e branca) - Padrão CONTRAN
+        const reflectiveRectHeight = 0.12*S;
+        const reflectiveRectWidth = 0.25*S;
+        const reflectiveSpacing = reflectiveRectWidth * 0.05;
+        const reflectiveStartY = deckY - 0.15*S;
+        
+        // Calcular quantos retângulos cabem na lateral
+        const rectCountPerSide = Math.floor((mL - 0.3*S) / (reflectiveRectWidth + reflectiveSpacing));
+        
+        for (let i = 0; i < rectCountPerSide; i++) {
+            const z = shiftZ - 0.15*S - (i * (reflectiveRectWidth + reflectiveSpacing)) - reflectiveRectWidth/2;
+            const isRed = i % 2 === 0;
+            const stripColor = isRed ? bumperRed : bumperWhite;
+            
             [-1,1].forEach(side => {
-                box(stripThickness, 0.09*S, stripLength, i % 2 === 0 ? bumperRed : bumperWhite,
-                    side*(wT/2 + stripThickness/2), deckY - 0.11*S, z);
+                // Fita na lateral
+                box(0.015*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.008*S), reflectiveStartY, z);
             });
         }
     }
@@ -5534,6 +5543,28 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                 box(wT*0.88,0.12*S,0.12*S,chassisMetal,0,0.42*S,rearZ-0.14*S);
             }
         }
+        
+        // Fita refletiva lateral (vermelha e branca) para o bitrem
+        const bitremTotalLength = 2 * moduleLength + tr.bitrem.gap * S;
+        const reflectiveRectHeight = 0.12*S;
+        const reflectiveRectWidth = 0.25*S;
+        const reflectiveSpacing = reflectiveRectWidth * 0.05;
+        const reflectiveStartY = deckY - 0.15*S;
+        
+        const bitremRectCountPerSide = Math.floor((bitremTotalLength - 0.3*S) / (reflectiveRectWidth + reflectiveSpacing));
+        
+        for (let i = 0; i < bitremRectCountPerSide; i++) {
+            const z = shiftZ - moduleLength - tr.bitrem.gap*S/2 - (i * (reflectiveRectWidth + reflectiveSpacing)) - reflectiveRectWidth/2;
+            const isRed = i % 2 === 0;
+            const stripColor = isRed ? bumperRed : bumperWhite;
+            
+            [-1,1].forEach(side => {
+                // Fita na lateral
+                box(0.015*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.008*S), reflectiveStartY, z);
+            });
+        }
+        
         const couplingZ = shiftZ - moduleLength - tr.bitrem.gap*S/2;
         const tongueStartZ = shiftZ - moduleLength + 0.9*S;
         const secondFrontZ = shiftZ - pitch;
