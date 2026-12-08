@@ -4621,6 +4621,12 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     const bumperWhite = mat(0xf8fafc);
     const mudflapMat = mat(0x111111);
     
+    // Materiais para tampas e chassi branco/cinza
+    const whiteTabMat = mat(0xf8f9fa, 0.85, 0.05);
+    const darkBlueOutline = mat(0x1a3a52, 0.8, 0.1);
+    const silverChassis = mat(0xd9dfe5, 0.72, 0.4);
+    const detailGray = mat(0xbcc5cf, 0.75, 0.15);
+    
     const createCorrugatedTexture = () => {
         const canvas = document.createElement('canvas');
         canvas.width = 128;
@@ -4641,7 +4647,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     };
     
     const corrugatedMat = new THREE.MeshStandardMaterial({
-        color: 0x475569,
+        color: 0xf8f9fa,
         roughness: 0.8,
         bumpMap: createCorrugatedTexture(),
         bumpScale: 0.03
@@ -4793,6 +4799,33 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             box(railWidth,railHeight,length+0.2*S,frame,side*(width/2-railWidth/2),railY,centerZ);
         });
         box(width,railHeight,railWidth,frame,0,railY,centerZ+length/2-railWidth/2);
+    }
+
+    function drawFrontHoodDetails(width, height, thickness, deckY, frontZ, isBitrem = false) {
+        const outlineColor = blueDark;
+        const detailColor = mat(0xc0c8d0, 0.6, 0.15);
+        
+        const topY = deckY + height;
+        const midY = deckY + height/2;
+        
+        const outlineThickness = 0.05*S;
+        
+        box(width + outlineThickness*2, outlineThickness, thickness*1.5, outlineColor, 0, topY + outlineThickness/2, frontZ - thickness/2);
+        
+        box(outlineThickness, height, thickness*1.5, outlineColor, width/2 + outlineThickness/2, midY, frontZ - thickness/2);
+        box(outlineThickness, height, thickness*1.5, outlineColor, -width/2 - outlineThickness/2, midY, frontZ - thickness/2);
+        
+        const horzRailCount = isBitrem ? 2 : 3;
+        for (let i = 1; i < horzRailCount; i++) {
+            const railY = deckY + (height * i / horzRailCount);
+            box(width*0.95, 0.03*S, thickness*1.3, detailColor, 0, railY, frontZ - thickness/2);
+        }
+        
+        const vertRailCount = Math.max(3, Math.ceil(width / (1.2*S)));
+        for (let i = 1; i < vertRailCount; i++) {
+            const railX = -width/2 + (width * i / vertRailCount);
+            box(0.03*S, height*0.9, thickness*1.3, detailColor, railX, midY, frontZ - thickness/2);
+        }
     }
 
     function drawTrailerSideboardDetails(width,length,deckY,height,thickness,centerZ,includeSides) {
@@ -4977,9 +5010,30 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const tampH = 0.80*S, tampT = 0.03*S;
         const includeSideboards = inputs.tampas.value === 'com';
         const deckCenterZ = -mL/2 + shiftZ;
-
+        const malhalHeight = tampH * 2.5;
+        
         // Malhal (frente) mais alto, tampa traseira e, opcionalmente, as laterais.
-        box(wT, tampH*1.5, tampT, corrugatedMat, 0, deckY + (tampH*1.5)/2, shiftZ - tampT/2);
+        // Painel principal branco do malhal frontal
+        box(wT, malhalHeight, tampT, corrugatedMat, 0, deckY + malhalHeight/2, shiftZ - tampT/2);
+        
+        // Contorno azul escuro ao redor do malhal frontal
+        const outlineThickness = 0.04*S;
+        // Contorno superior
+        box(wT + outlineThickness*2, outlineThickness, tampT*2, darkBlueOutline, 0, deckY + malhalHeight + outlineThickness/2, shiftZ - tampT);
+        // Contornos laterais
+        [-1,1].forEach(side => {
+            box(outlineThickness, malhalHeight, tampT*2, darkBlueOutline, side*(wT/2 + outlineThickness/2), deckY + malhalHeight/2, shiftZ - tampT);
+        });
+        // Contorno inferior
+        box(wT + outlineThickness*2, outlineThickness, tampT*2, darkBlueOutline, 0, deckY + outlineThickness/2, shiftZ - tampT);
+        
+        // Detalhes (linhas horizontais) para dar profundidade
+        const lineCount = 5;
+        for (let i = 1; i < lineCount; i++) {
+            const lineY = deckY + (malhalHeight * i / lineCount);
+            box(wT - outlineThickness*2, 0.015*S, tampT*1.5, detailGray, 0, lineY, shiftZ - tampT/2);
+        }
+        
         box(wT, tampH, tampT, corrugatedMat, 0, deckY + tampH/2, -mL + shiftZ + tampT/2);
         if (includeSideboards) {
             [-1,1].forEach(side => {
@@ -5462,8 +5516,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                     frame, 0, 0.48*S, z);
                 axleMesh.rotation.z = Math.PI/2;
             });
-            const frontHeight = module === 0 ? tampH*1.5 : tampH;
+            const frontHeight = module === 0 ? tampH*2 : tampH;
             box(wT, frontHeight, tampT, corrugatedMat, 0, deckY + frontHeight/2, frontZ - tampT/2);
+            if (module === 0) {
+                drawFrontHoodDetails(wT, frontHeight, tampT, deckY, frontZ - tampT/2, true);
+            }
             box(wT, tampH, tampT, corrugatedMat, 0, deckY + tampH/2, rearZ + tampT/2);
             if (includeSideboards) {
                 [-1,1].forEach(side => box(tampT, tampH, moduleLength - 2*tampT,
@@ -5636,7 +5693,10 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             const tampH = 0.80*S; const tampT = 0.03*S;
             const includeSideboards=inputs.tampas.value === 'com';
             
-            box(wT, tampH*1.5, tampT, corrugatedMat, 0, deckY + (tampH*1.5)/2, shiftZ -tampT/2);
+            const frontHoodHeight = tampH*2;
+            box(wT, frontHoodHeight, tampT, corrugatedMat, 0, deckY + frontHoodHeight/2, shiftZ -tampT/2);
+            drawFrontHoodDetails(wT, frontHoodHeight, tampT, deckY, shiftZ - tampT/2, false);
+            
             box(wT, tampH, tampT, corrugatedMat, 0, deckY + tampH/2, -mL + shiftZ + tampT/2);
             
             if (includeSideboards) {
