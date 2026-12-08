@@ -42,13 +42,23 @@
                 <h2 id="cloud_title" class="shrink-0 text-xs font-bold text-slate-800">Conta na nuvem</h2>
                 <p id="supabase_status" class="sr-only" role="status" aria-live="polite">Conectando ao Supabase…</p>
 
-                <form id="auth_form" class="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_auto_auto]">
+                <form id="auth_form" class="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_auto_auto_auto]">
                     <label class="sr-only" for="auth_email">E-mail</label>
                     <input id="auth_email" type="email" autocomplete="email" required placeholder="Seu e-mail" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
                     <label class="sr-only" for="auth_password">Senha</label>
                     <input id="auth_password" type="password" autocomplete="current-password" minlength="8" required placeholder="Senha (mínimo 8 caracteres)" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
                     <button id="auth_login" type="submit" class="rounded-md bg-blue-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-800">Entrar</button>
                     <button id="auth_signup" type="button" class="rounded-md border border-blue-300 px-4 py-1.5 text-sm font-semibold text-blue-800 hover:bg-blue-50">Criar conta</button>
+                    <button id="auth_forgot" type="button" class="whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold text-blue-700 hover:bg-blue-50">Esqueci a senha</button>
+                </form>
+
+                <form id="password_recovery_form" class="hidden flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,1fr)_auto]">
+                    <p class="sm:col-span-3 text-xs font-semibold text-blue-800">Defina sua nova senha para concluir a recuperação.</p>
+                    <label class="sr-only" for="recovery_password">Nova senha</label>
+                    <input id="recovery_password" type="password" autocomplete="new-password" minlength="8" required placeholder="Nova senha (mínimo 8 caracteres)" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+                    <label class="sr-only" for="recovery_password_confirmation">Confirme a nova senha</label>
+                    <input id="recovery_password_confirmation" type="password" autocomplete="new-password" minlength="8" required placeholder="Confirme a nova senha" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
+                    <button id="recovery_submit" type="submit" class="rounded-md bg-blue-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-800">Salvar nova senha</button>
                 </form>
 
                 <button id="theme_toggle" type="button" class="theme-toggle" aria-pressed="false" aria-label="Ativar tema escuro">

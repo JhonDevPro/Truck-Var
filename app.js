@@ -227,6 +227,7 @@ let tubeStrappingEnabled = true;
 let cargoTrailerSelectionBeforeTubes = null;
 let supabaseClient = null;
 let authenticatedUser = null;
+let passwordRecoveryInProgress = false;
 let activePlanId = null;
 let appReadyResolve;
 const appReady = new Promise(resolve => {
@@ -8120,14 +8121,19 @@ function restoreSharedTubes() {
 function setSupabaseStatus(message, isError = false) {
     const status = document.getElementById('supabase_status');
     status.textContent = message;
-    status.className = isError ? 'text-xs text-red-700' : 'sr-only';
+    status.className = isError
+        ? 'text-xs font-semibold text-red-700'
+        : 'text-xs font-semibold text-blue-700';
 }
 
 function setAccountControlsVisible(isSignedIn) {
-    document.getElementById('auth_form').classList.toggle('hidden', isSignedIn);
+    document.getElementById('auth_form').classList.toggle('hidden', isSignedIn || passwordRecoveryInProgress);
+    const recoveryForm = document.getElementById('password_recovery_form');
+    recoveryForm.classList.toggle('hidden', !passwordRecoveryInProgress);
+    recoveryForm.classList.toggle('grid', passwordRecoveryInProgress);
     const accountActions = document.getElementById('account_actions');
-    accountActions.classList.toggle('hidden', !isSignedIn);
-    accountActions.classList.toggle('flex', isSignedIn);
+    accountActions.classList.toggle('hidden', !isSignedIn || passwordRecoveryInProgress);
+    accountActions.classList.toggle('flex', isSignedIn && !passwordRecoveryInProgress);
     const email = authenticatedUser?.email || '';
     const initials = email.split('@')[0]
         .split(/[._-]+/)
@@ -8143,6 +8149,22 @@ function setAccountControlsVisible(isSignedIn) {
 function setAuthBusy(isBusy) {
     document.getElementById('auth_login').disabled = isBusy;
     document.getElementById('auth_signup').disabled = isBusy;
+    document.getElementById('auth_forgot').disabled = isBusy;
+    document.getElementById('recovery_submit').disabled = isBusy;
+}
+
+function getPasswordRecoveryRedirectUrl() {
+    const redirectUrl = new URL(window.location.href);
+    redirectUrl.hash = '';
+    redirectUrl.search = '';
+    redirectUrl.searchParams.set('password_recovery', '1');
+    return redirectUrl.toString();
+}
+
+function showPasswordRecoveryForm() {
+    passwordRecoveryInProgress = true;
+    setAccountControlsVisible(Boolean(authenticatedUser));
+    setSupabaseStatus('Informe e confirme sua nova senha.');
 }
 
 function renderSavedPlans(plans) {
@@ -8387,8 +8409,12 @@ async function initializeSupabaseCloud() {
         setSupabaseStatus(`Não foi possível iniciar o Supabase: ${error.message}`, true);
         return;
     }
-    supabaseClient.auth.onAuthStateChange((_event, session) => {
+    supabaseClient.auth.onAuthStateChange((event, session) => {
         authenticatedUser = session?.user || null;
+        if (event === 'PASSWORD_RECOVERY') {
+            showPasswordRecoveryForm();
+            return;
+        }
         setAccountControlsVisible(Boolean(authenticatedUser));
         if (authenticatedUser) {
             setSupabaseStatus('Conta conectada. Seus planejamentos são privados.');
@@ -8416,6 +8442,9 @@ async function initializeSupabaseCloud() {
 
     await appReady;
     authenticatedUser = session?.user || null;
+    if (new URLSearchParams(window.location.search).get('password_recovery') === '1' && authenticatedUser) {
+        showPasswordRecoveryForm();
+    }
     setAccountControlsVisible(Boolean(authenticatedUser));
     if (authenticatedUser) {
         setSupabaseStatus('Conta conectada. Seus planejamentos são privados.');
@@ -8474,6 +8503,65 @@ document.getElementById('auth_signup').addEventListener('click', async () => {
             : 'Conta criada. Confirme seu e-mail para concluir o acesso.');
     } catch (error) {
         setSupabaseStatus(`Não foi possível criar a conta: ${error.message}`, true);
+    } finally {
+        setAuthBusy(false);
+    }
+});
+
+document.getElementById('auth_forgot').addEventListener('click', async () => {
+    if (!supabaseClient) {
+        setSupabaseStatus('O Supabase ainda não está disponível. Recarregue a página e tente novamente.', true);
+        return;
+    }
+
+    const emailInput = document.getElementById('auth_email');
+    if (!emailInput.reportValidity()) {
+        setSupabaseStatus('Informe seu e-mail para recuperar a senha.', true);
+        return;
+    }
+
+    setAuthBusy(true);
+    try {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(emailInput.value.trim(), {
+            redirectTo: getPasswordRecoveryRedirectUrl()
+        });
+        if (error) throw error;
+        setSupabaseStatus('Se existir uma conta com esse e-mail, enviamos um link seguro para redefinir a senha. Confira também a caixa de spam.');
+    } catch (error) {
+        setSupabaseStatus(`Não foi possível enviar a recuperação: ${error.message}`, true);
+    } finally {
+        setAuthBusy(false);
+    }
+});
+
+document.getElementById('password_recovery_form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!supabaseClient || !authenticatedUser) {
+        setSupabaseStatus('O link de recuperação expirou ou é inválido. Solicite um novo link.', true);
+        return;
+    }
+
+    const password = document.getElementById('recovery_password').value;
+    const confirmation = document.getElementById('recovery_password_confirmation').value;
+    if (password !== confirmation) {
+        setSupabaseStatus('As duas senhas não coincidem.', true);
+        return;
+    }
+
+    setAuthBusy(true);
+    try {
+        const { error } = await supabaseClient.auth.updateUser({ password });
+        if (error) throw error;
+        passwordRecoveryInProgress = false;
+        document.getElementById('recovery_password').value = '';
+        document.getElementById('recovery_password_confirmation').value = '';
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('password_recovery');
+        window.history.replaceState({}, document.title, cleanUrl.toString());
+        setAccountControlsVisible(true);
+        setSupabaseStatus('Senha atualizada com sucesso. Sua conta está conectada.');
+    } catch (error) {
+        setSupabaseStatus(`Não foi possível atualizar a senha: ${error.message}`, true);
     } finally {
         setAuthBusy(false);
     }
