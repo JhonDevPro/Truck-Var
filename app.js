@@ -5553,41 +5553,42 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         
         // Fita refletiva lateral (vermelha e branca) para o bitrem
         // As fitas devem cobrir CADA MÓDULO independentemente, sem atravessar o gap de acoplamento
-        const bitremTotalLength = 2 * moduleLength + tr.bitrem.gap * S;
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
         const reflectiveStartY = deckY - 0.10*S;
         
-        // Ponto de início (frente do primeiro módulo)
-        const bitremFrontZ = shiftZ;
-        // Ponto de fim (traseira do segundo módulo)
-        const bitremRearZ = shiftZ - bitremTotalLength;
-        
         // Gap de acoplamento - as fitas NÃO devem atravessá-lo
-        const gapZ = shiftZ - moduleLength; // Posição Z onde começa o gap
-        const gapEndZ = gapZ - tr.bitrem.gap*S; // Posição Z onde termina o gap
+        const gapStartZ = shiftZ - moduleLength; // Posição Z onde começa o gap
+        const gapEndZ = gapStartZ - tr.bitrem.gap*S; // Posição Z onde termina o gap
         
-        // Calcular quantos retângulos cabem (sem espaço entre)
-        const bitremRectCountPerSide = Math.floor(bitremTotalLength / reflectiveRectWidth);
-        
-        for (let i = 0; i < bitremRectCountPerSide; i++) {
-            // Distribuir uniformemente do início ao fim
-            const z = bitremFrontZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+        // PRIMEIRO MÓDULO: da frente até antes do gap
+        for (let i = 0; ; i++) {
+            const z = shiftZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
             
-            // Garantir que não saia da traseira
-            if (z < bitremRearZ) break;
-            
-            // ✅ IMPORTANTE: Pular o gap de acoplamento (não desenhar fitas DENTRO do gap)
-            if (z > gapZ && z < gapEndZ) {
-                // Está dentro do gap - não desenhar
-                continue;
-            }
+            // Parar quando chegar perto do gap (a fita não pode ultrapassar gapStartZ)
+            if (z < gapStartZ) break;
             
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
             
             [-1,1].forEach(side => {
-                // Fita colada ao chassis (posição Z mais próxima do bitrem)
+                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.002*S), reflectiveStartY, z);
+            });
+        }
+        
+        // SEGUNDO MÓDULO: após o gap até a traseira
+        const secondModuleRearZ = shiftZ - 2*moduleLength - tr.bitrem.gap*S;
+        for (let i = 0; ; i++) {
+            const z = gapEndZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+            
+            // Parar quando chegar na traseira
+            if (z < secondModuleRearZ) break;
+            
+            const isRed = i % 2 === 0;
+            const stripColor = isRed ? bumperRed : bumperWhite;
+            
+            [-1,1].forEach(side => {
                 box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
                     side*(wT/2 + 0.002*S), reflectiveStartY, z);
             });
@@ -5621,7 +5622,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const reflectiveStartY = deckTopY - 0.10*S;
         
         // Calcular quantos retângulos cabem na lateral (sem espaço entre)
-        const carretaRectCountPerSide = Math.floor((mL - 0.3*S) / reflectiveRectWidth);
+        // Para Padrão, Extensiva, Baú e Sider: adicionar +1 para ter um vermelho a mais
+        const isStandardCarreta = tr.tipo === 'carreta_padrao' || tr.tipo === 'extensiva' || 
+                                   tr.tipo === 'bau' || tr.tipo === 'sider';
+        const extraRectForStandard = isStandardCarreta ? 1 : 0;
+        const carretaRectCountPerSide = Math.floor((mL - 0.3*S) / reflectiveRectWidth) + extraRectForStandard;
         
         for (let i = 0; i < carretaRectCountPerSide; i++) {
             const z = shiftZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
@@ -5878,12 +5883,17 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const reflectiveRectWidth = 0.25*S;
         const reflectiveStartY = hT - 0.10*S;
         
-        // Calcular quantos retângulos cabem (sem espaço entre)
-        const pranchaRectCountPerSide = Math.floor((pranchaTotalLength - 0.3*S) / reflectiveRectWidth);
+        // Posições de início e fim da prancha
+        const pranchaStartZ = -pL + shiftZ; // Posição Z do início da prancha (após pescoço)
+        const pranchaEndZ = pranchaStartZ - pranchaTotalLength; // Fim da prancha
         
-        for (let i = 0; i < pranchaRectCountPerSide; i++) {
-            // Começar do início (pescoco + mesa + eixos)
-            const z = -pL - (i * reflectiveRectWidth) - reflectiveRectWidth/2 + shiftZ;
+        // Desenhar fitas começando do início, sem ultrapassar o fim
+        for (let i = 0; ; i++) {
+            const z = pranchaStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+            
+            // Parar quando chegar no fim da prancha
+            if (z < pranchaEndZ) break;
+            
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
             
