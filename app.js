@@ -5050,24 +5050,23 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         }
         drawTrailerSideboardDetails(wT, mL, deckY, tampH, tampT, deckCenterZ, includeSideboards);
 
-        // Fita refletiva lateral (vermelha e branca) - Padrão CONTRAN
+        // Fita refletiva lateral (vermelha e branca) - Padrão CONTRAN - Contígua colada ao chassis
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
-        const reflectiveSpacing = reflectiveRectWidth * 0.05;
-        const reflectiveStartY = deckY - 0.15*S;
+        const reflectiveStartY = deckY - 0.10*S;
         
-        // Calcular quantos retângulos cabem na lateral
-        const rectCountPerSide = Math.floor((mL - 0.3*S) / (reflectiveRectWidth + reflectiveSpacing));
+        // Calcular quantos retângulos cabem na lateral (sem espaço entre)
+        const rectCountPerSide = Math.floor((mL - 0.3*S) / reflectiveRectWidth);
         
         for (let i = 0; i < rectCountPerSide; i++) {
-            const z = shiftZ - 0.15*S - (i * (reflectiveRectWidth + reflectiveSpacing)) - reflectiveRectWidth/2;
+            const z = shiftZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
             
             [-1,1].forEach(side => {
-                // Fita na lateral
-                box(0.015*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
-                    side*(wT/2 + 0.008*S), reflectiveStartY, z);
+                // Fita colada ao chassis (posição Z mais próxima da carreta)
+                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.002*S), reflectiveStartY, z);
             });
         }
     }
@@ -5556,20 +5555,19 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const bitremTotalLength = 2 * moduleLength + tr.bitrem.gap * S;
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
-        const reflectiveSpacing = reflectiveRectWidth * 0.05;
-        const reflectiveStartY = deckY - 0.15*S;
+        const reflectiveStartY = deckY - 0.10*S;
         
-        const bitremRectCountPerSide = Math.floor((bitremTotalLength - 0.3*S) / (reflectiveRectWidth + reflectiveSpacing));
+        const bitremRectCountPerSide = Math.floor((bitremTotalLength - 0.3*S) / reflectiveRectWidth);
         
         for (let i = 0; i < bitremRectCountPerSide; i++) {
-            const z = shiftZ - moduleLength - tr.bitrem.gap*S/2 - (i * (reflectiveRectWidth + reflectiveSpacing)) - reflectiveRectWidth/2;
+            const z = shiftZ - moduleLength - tr.bitrem.gap*S/2 - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
             
             [-1,1].forEach(side => {
-                // Fita na lateral
-                box(0.015*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
-                    side*(wT/2 + 0.008*S), reflectiveStartY, z);
+                // Fita colada ao chassis (posição Z mais próxima do bitrem)
+                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.002*S), reflectiveStartY, z);
             });
         }
         
@@ -5829,6 +5827,28 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         }
 
         drawRearRamps(wT,tr.tipo==='reta'?hT:hT+0.2*S,rearEnd+shiftZ);
+        
+        // Fita refletiva lateral para pranchas (vermelha e branca) - Padrão CONTRAN
+        const pranchaTotalLength = pL + mL + (tr.tipo === 'reta' ? 0 : mL);
+        const reflectiveRectHeight = 0.12*S;
+        const reflectiveRectWidth = 0.25*S;
+        const reflectiveStartY = hT - 0.10*S;
+        
+        // Calcular quantos retângulos cabem (sem espaço entre)
+        const pranchaRectCountPerSide = Math.floor((pranchaTotalLength - 0.3*S) / reflectiveRectWidth);
+        
+        for (let i = 0; i < pranchaRectCountPerSide; i++) {
+            // Começar do início (pescoco + mesa + eixos)
+            const z = -pL - (i * reflectiveRectWidth) - reflectiveRectWidth/2 + shiftZ;
+            const isRed = i % 2 === 0;
+            const stripColor = isRed ? bumperRed : bumperWhite;
+            
+            [-1,1].forEach(side => {
+                // Fita colada ao chassis
+                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.002*S), reflectiveStartY, z);
+            });
+        }
     }
 
     if (comparison && !comparison.includeLoads) return Promise.all(modelPromises);
