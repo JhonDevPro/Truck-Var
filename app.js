@@ -4761,13 +4761,8 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
     function drawDeckDetails(width,length,centerZ,deckTopY) {
         const detailTopY = deckTopY - 0.0425*S;
-        const reflectorCount = Math.max(4,Math.min(24,Math.floor(length/(0.55*S))));
-        for (let i=0;i<=reflectorCount;i++){
-            const z = centerZ-length/2+length*i/reflectorCount;
-            [-1,1].forEach(side=>{
-                box(0.06*S,0.12*S,0.2*S,i%2===0?bumperWhite:bumperRed,side*(width/2+0.015*S),detailTopY-0.12*S,z);
-            });
-        }
+        
+        // FITAS REFLETIVAS ANTIGAS REMOVIDAS - Usar bloco específico de fitas refletivas contíguas coladas
 
         const containerLockOffsets = getCarretaContainerLockOffsets(tr,isCarreta);
         if (containerLockOffsets.length) {
@@ -5557,6 +5552,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         }
         
         // Fita refletiva lateral (vermelha e branca) para o bitrem
+        // As fitas devem cobrir CADA MÓDULO independentemente, sem atravessar o gap de acoplamento
         const bitremTotalLength = 2 * moduleLength + tr.bitrem.gap * S;
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
@@ -5567,6 +5563,10 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         // Ponto de fim (traseira do segundo módulo)
         const bitremRearZ = shiftZ - bitremTotalLength;
         
+        // Gap de acoplamento - as fitas NÃO devem atravessá-lo
+        const gapZ = shiftZ - moduleLength; // Posição Z onde começa o gap
+        const gapEndZ = gapZ - tr.bitrem.gap*S; // Posição Z onde termina o gap
+        
         // Calcular quantos retângulos cabem (sem espaço entre)
         const bitremRectCountPerSide = Math.floor(bitremTotalLength / reflectiveRectWidth);
         
@@ -5576,6 +5576,12 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             
             // Garantir que não saia da traseira
             if (z < bitremRearZ) break;
+            
+            // ✅ IMPORTANTE: Pular o gap de acoplamento (não desenhar fitas DENTRO do gap)
+            if (z > gapZ && z < gapEndZ) {
+                // Está dentro do gap - não desenhar
+                continue;
+            }
             
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
