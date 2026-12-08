@@ -4654,11 +4654,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         bumpScale: 0.03
     });
     const carretaBauMat = new THREE.MeshStandardMaterial({
-        color: 0x0d4b70,
-        roughness: 0.72,
-        metalness: 0.08,
+        color: 0xd0d0d0,
+        roughness: 0.65,
+        metalness: 0.1,
         bumpMap: createCorrugatedTexture(),
-        bumpScale: 0.03
+        bumpScale: 0.04
     });
 
     function mesh(geometry, material, x, y, z, group=trailerGroup, cast=true) {
@@ -4698,6 +4698,104 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
         box(0.56*S,0.24*S,0.045*S,frame,0,deckY-0.16*S,rearZ-0.08*S);
         box(0.48*S,0.17*S,0.025*S,bumperWhite,0,deckY-0.16*S,rearZ-0.11*S);
+        
+        if (tr.tipo === 'carreta_bau') {
+            const doorH = 2.5*S;
+            const doorW = width*0.49;
+            const doorT = 0.035*S;
+            const doorBottomY = deckY;
+            const doorCenterY = doorBottomY + doorH/2;
+            const panelZ = rearZ - doorT/2 - 0.012*S;
+            const hardwareZ = panelZ - doorT/2 - 0.045*S;
+            const frameW = 0.055*S;
+            const doorPanelMat = new THREE.MeshStandardMaterial({
+                color: 0xc9cbca,
+                roughness: 0.7,
+                metalness: 0.12
+            });
+            const doorMetal = new THREE.MeshStandardMaterial({
+                color: 0x667078,
+                roughness: 0.38,
+                metalness: 0.72
+            });
+            const doorDarkMetal = new THREE.MeshStandardMaterial({
+                color: 0x2b3338,
+                roughness: 0.46,
+                metalness: 0.6
+            });
+
+            [-1, 1].forEach(side => {
+                const centerX = side*doorW/2;
+                box(doorW-0.025*S, doorH, doorT, doorPanelMat, centerX, doorCenterY, panelZ);
+
+                [-1, 1].forEach(edge => {
+                    const edgeX = centerX + edge*(doorW/2-frameW/2);
+                    box(frameW, doorH, 0.045*S, doorMetal, edgeX, doorCenterY, hardwareZ);
+                });
+                [doorBottomY+frameW/2, doorBottomY+doorH-frameW/2].forEach(y =>
+                    box(doorW, frameW, 0.045*S, doorMetal, centerX, y, hardwareZ));
+
+                [-0.23, 0.23].forEach(offset => {
+                    const rodX = centerX + offset*doorW;
+                    mesh(
+                        new THREE.CylinderGeometry(0.018*S, 0.018*S, doorH*0.88, 12),
+                        doorMetal, rodX, doorCenterY, hardwareZ-0.025*S
+                    );
+
+                    [0.08, 0.34, 0.66, 0.92].forEach(fraction => {
+                        const bracketY = doorBottomY + doorH*fraction;
+                        box(0.13*S, 0.07*S, 0.07*S, doorDarkMetal,
+                            rodX, bracketY, hardwareZ-0.045*S);
+                        box(0.075*S, 0.05*S, 0.035*S, doorMetal,
+                            rodX, bracketY, hardwareZ-0.09*S);
+                    });
+
+                    const handleY = doorBottomY + doorH*0.52;
+                    box(0.035*S, 0.27*S, 0.045*S, doorDarkMetal,
+                        rodX + side*0.055*S, handleY, hardwareZ-0.055*S);
+                    box(0.11*S, 0.035*S, 0.045*S, doorDarkMetal,
+                        rodX + side*0.085*S, handleY-doorH*0.11, hardwareZ-0.055*S);
+                });
+
+                [0.14, 0.5, 0.86].forEach(fraction => {
+                    const hingeY = doorBottomY + doorH*fraction;
+                    const hingeX = side*(doorW-frameW*0.15);
+                    box(0.11*S, 0.18*S, 0.09*S, doorMetal,
+                        hingeX, hingeY, hardwareZ-0.015*S);
+                    mesh(
+                        new THREE.CylinderGeometry(0.03*S, 0.03*S, 0.2*S, 10),
+                        doorDarkMetal, hingeX, hingeY, hardwareZ-0.07*S
+                    );
+                });
+            });
+
+            box(0.045*S, doorH*0.96, 0.08*S, doorDarkMetal, 0, doorCenterY, hardwareZ-0.02*S);
+            [0.08, 0.5, 0.92].forEach(fraction =>
+                box(0.17*S, 0.06*S, 0.07*S, doorMetal,
+                    0, doorBottomY + doorH*fraction, hardwareZ-0.065*S));
+
+            const placardMat = new THREE.MeshStandardMaterial({
+                color: 0x262b2f,
+                roughness: 0.55,
+                metalness: 0.25
+            });
+            [-1, 1].forEach(side => {
+                const placard = box(0.34*S, 0.34*S, 0.035*S, placardMat,
+                    side*0.23*S, doorBottomY+0.73*S, hardwareZ-0.08*S);
+                placard.rotation.z = Math.PI/4;
+            });
+
+            const rearBeamY = deckY-0.39*S;
+            box(width*0.96, 0.23*S, 0.1*S, bumperRed, 0, rearBeamY, rearZ-0.12*S);
+            [-1, 1].forEach(side => {
+                box(0.26*S, 0.16*S, 0.055*S, doorDarkMetal,
+                    side*width*0.38, rearBeamY, rearZ-0.18*S);
+                box(0.14*S, 0.08*S, 0.025*S, bumperWhite,
+                    side*width*0.38, rearBeamY, rearZ-0.215*S);
+            });
+            drawStripedBumper(width*0.94, 0.12*S, 0.035*S,
+                0, deckY-0.58*S, rearZ-0.19*S, 18);
+        }
     }
 
     function box(w, h, d, material, x, y, z, group=trailerGroup, bevel=false) {
@@ -5774,7 +5872,50 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             roof.rotation.x=Math.PI/2;
         } else if (tr.tipo === 'carreta_bau') {
             const bodyH = 2.5*S;
-            box(wT * 0.98, bodyH, mL, carretaBauMat, 0, deckY + bodyH/2 + 0.005*S, -mL/2 + shiftZ - 0.015*S);
+            const bodyLength = mL;
+            const bodyWidth = wT * 0.98;
+            const bodyZ = -mL/2 + shiftZ - 0.015*S;
+            const bodyCenterY = deckY + bodyH/2 + 0.005*S;
+            
+            // Painel principal do baú
+            box(bodyWidth, bodyH, bodyLength, carretaBauMat, 0, bodyCenterY, bodyZ);
+            
+            // Relevos/corrugações nas laterais (painéis com grooves verticais)
+            const grooveSpacing = 0.5*S;
+            const grooveDepth = 0.015*S;
+            const grooveHeight = bodyH * 0.9;
+            const sideWallT = 0.02*S;
+            const sideWallMat = new THREE.MeshStandardMaterial({ color: 0xc5c5c5, roughness: 0.6, metalness: 0.15 });
+            
+            [-1, 1].forEach(side => {
+                const sideX = side * (bodyWidth/2);
+                const panelCenterZ = bodyZ;
+                
+                // Painel lateral com grooves
+                for (let i = 0; i < Math.floor(bodyLength / grooveSpacing) + 1; i++) {
+                    const grooveZ = bodyZ - bodyLength/2 + grooveSpacing * i;
+                    
+                    // Groove (recesso vertical)
+                    if (grooveZ > bodyZ - bodyLength/2 && grooveZ < bodyZ + bodyLength/2) {
+                        box(grooveDepth, grooveHeight, 0.01*S, sideWallMat, 
+                            side * (bodyWidth/2 + grooveDepth/2), bodyCenterY, grooveZ);
+                    }
+                }
+            });
+            
+            // Relevos no topo (metal corrugado)
+            const topPanelT = 0.025*S;
+            const topSpacing = 0.6*S;
+            const topMat = new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.5, metalness: 0.2 });
+            
+            for (let i = 0; i < Math.floor(bodyLength / topSpacing) + 1; i++) {
+                const stripZ = bodyZ - bodyLength/2 + topSpacing * i;
+                if (stripZ > bodyZ - bodyLength/2 && stripZ < bodyZ + bodyLength/2) {
+                    // Faixas horizontais no topo (relevos)
+                    box(bodyWidth * 0.95, 0.02*S, 0.015*S, topMat, 0, 
+                        bodyCenterY + bodyH/2 + 0.01*S, stripZ);
+                }
+            }
         } else {
             const tampH = 0.80*S; const tampT = 0.03*S;
             const includeSideboards=inputs.tampas.value === 'com';
@@ -5877,88 +6018,24 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
         drawRearRamps(wT,tr.tipo==='reta'?hT:hT+0.2*S,rearEnd+shiftZ);
         
-        // ✅ Fita refletiva lateral para pranchas acompanhando topografia (vermelha e branca) - Padrão CONTRAN
+        // Fita refletiva somente na mesa plana do berço.
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
-        const axleDeckLen = (tr.tipo !== 'reta' ? getPranchaAxleArea(tr).length * S : 0);
-        const axleAreaStartZ = rearEnd + shiftZ;  // Início da seção de eixos
-        const axleAreaEndZ = rearStart + shiftZ; // Fim da seção de eixos (traseira)
-        const axleY = 0.49*S;
-        
-        // Função para calcular altura Y (borda superior) em qualquer ponto Z da prancha
-        function getPranchaHeightAtZ(z) {
-            // Coordenada relativa ao veículo
-            const relZ = z - shiftZ;
-            const neckStartZ = -pL/2;
-            const neckEndZ = 0;
-            const dropL = getDeckTransitionLength(tr)*S;
-            const dropStartZ = neckEndZ;
-            const dropEndZ = -pL - dropL;
-            const tableStartZ = dropEndZ;
-            const tableEndZ = -pL - dropL - mL;
-            const rearRampStartZ = tableEndZ;
-            const rearRampEndZ = rearEnd - shiftZ;
-            const axleRampStartZ = rearRampEndZ;
-            const axleRampEndZ = rearStart - shiftZ;
-            
-            // Pescoço: altura constante pH
-            if (relZ >= neckStartZ && relZ <= neckEndZ) {
-                return pH - 0.12*S;
-            }
-            
-            // Transição frontal (rampa de pH para hT)
-            if (tr.tipo !== 'reta' && relZ > dropStartZ && relZ < dropEndZ) {
-                // relZ vai de 0 a -pL-dropL (negativo)
-                // Calcular fração de 0 a 1
-                const fraction = Math.abs(relZ - dropStartZ) / Math.abs(dropEndZ - dropStartZ);
-                const dy = pH - hT;
-                return pH - dy * fraction - 0.12*S;
-            }
-            
-            // Mesa/Berço: altura constante hT
-            if (relZ >= tableStartZ && relZ <= tableEndZ) {
-                return hT - 0.12*S;
-            }
-            
-            // Rampa traseira (hT para hT + 0.2*S)
-            if (relZ > rearRampStartZ && relZ < rearRampEndZ) {
-                const rearDrop = 0.8*S;
-                const rearDy = 0.2*S;
-                const fraction = Math.abs(relZ - rearRampStartZ) / Math.abs(rearRampEndZ - rearRampStartZ);
-                return hT + rearDy * fraction - 0.12*S;
-            }
-            
-            // Seção de eixos: altura constante axleY
-            if (relZ >= axleRampStartZ && relZ <= axleRampEndZ) {
-                return axleY + 0.12*S;
-            }
-            
-            // Fallback
-            return hT - 0.12*S;
-        }
-        
-        // Desenhar fitas refletivas acompanhando a topografia
-        const fitsStartZ = -pL/2 + shiftZ;
-        const fitsEndZ = rearStart + shiftZ;
-        const fitsLength = Math.abs(fitsStartZ - fitsEndZ);
-        const rectCount = Math.floor(fitsLength / reflectiveRectWidth);
-        
+        const deckFrontZ = tr.tipo === 'reta'
+            ? -pL + shiftZ
+            : -pL - dropL + shiftZ;
+        const deckRearZ = deckFrontZ - mL;
+        const reflectiveY = hT - 0.12*S;
+        const rectCount = Math.floor(mL / reflectiveRectWidth);
+
         for (let i = 0; i < rectCount; i++) {
-            const z = fitsStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
-            
-            // Parar quando chegar no fim do veículo
-            if (z < fitsEndZ - 0.01*S) break;
-            
-            // Calcular altura Y para esta posição Z
-            const y = getPranchaHeightAtZ(z);
-            
-            const isRed = i % 2 === 0;
-            const stripColor = isRed ? bumperRed : bumperWhite;
-            
-            [-1,1].forEach(side => {
-                // Fita colada ao chassis
+            const z = deckFrontZ - (i + 0.5)*reflectiveRectWidth;
+            if (z - reflectiveRectWidth/2 < deckRearZ) break;
+
+            const stripColor = i % 2 === 0 ? bumperRed : bumperWhite;
+            [-1, 1].forEach(side => {
                 box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
-                    side*(wT/2 + 0.002*S), y, z);
+                    side*(wT/2 + 0.002*S), reflectiveY, z);
             });
         }
     }
