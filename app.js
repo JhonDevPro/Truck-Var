@@ -5877,62 +5877,90 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
         drawRearRamps(wT,tr.tipo==='reta'?hT:hT+0.2*S,rearEnd+shiftZ);
         
-        // ✅ Fita refletiva lateral para pranchas em 3 ALTURAS (vermelha e branca) - Padrão CONTRAN
+        // ✅ Fita refletiva lateral para pranchas acompanhando topografia (vermelha e branca) - Padrão CONTRAN
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
-        
-        // 3 Alturas onde as fitas devem aparecer:
-        // 1. Pescoço (pH): Altura da transição frontal (1.58*S) - na borda do pescoço
-        // 2. Berço/Mesa (hT): Altura da mesa principal (tr.h*S) - na borda superior da mesa
-        // 3. Rodas/Traseira: Altura dos pneus/eixos (axleY ~= 0.49*S) - na borda superior dos eixos
         const axleDeckLen = (tr.tipo !== 'reta' ? getPranchaAxleArea(tr).length * S : 0);
-        const axleAreaStartZ = rearEnd + shiftZ;  // Início da seção de eixos (traseira da mesa)
-        const axleAreaEndZ = rearStart + shiftZ; // Fim da seção de eixos (traseira do veículo)
+        const axleAreaStartZ = rearEnd + shiftZ;  // Início da seção de eixos
+        const axleAreaEndZ = rearStart + shiftZ; // Fim da seção de eixos (traseira)
+        const axleY = 0.49*S;
         
-        // Usar alturas mais precisas baseado na estrutura visual
-        const pescocoY = pH - 0.12*S; // Borda inferior do pescoço
-        const berçoY = hT - 0.12*S;   // Borda superior da mesa
-        const rodaY = axleY + 0.12*S; // Borda superior do eixo
-        
-        const reflectiveHeights = [
-            { y: pescocoY, startZ: -pL/2 + shiftZ, endZ: shiftZ, name: 'pescoço' },
-            { y: berçoY, startZ: shiftZ, endZ: axleAreaStartZ, name: 'berço' },
-            { y: rodaY, startZ: axleAreaStartZ, endZ: axleAreaEndZ, name: 'rodas' }
-        ];
-        
-        // Desenhar fitas em cada altura
-        reflectiveHeights.forEach(heightConfig => {
-            // Posições específicas para cada seção
-            const sectionStartZ = heightConfig.startZ;
-            const sectionEndZ = heightConfig.endZ;
-            const sectionLength = Math.abs(sectionStartZ - sectionEndZ);
+        // Função para calcular altura Y (borda superior) em qualquer ponto Z da prancha
+        function getPranchaHeightAtZ(z) {
+            // Coordenada relativa ao veículo
+            const relZ = z - shiftZ;
+            const neckStartZ = -pL/2;
+            const neckEndZ = 0;
+            const dropL = getDeckTransitionLength(tr)*S;
+            const dropStartZ = neckEndZ;
+            const dropEndZ = -pL - dropL;
+            const tableStartZ = dropEndZ;
+            const tableEndZ = -pL - dropL - mL;
+            const rearRampStartZ = tableEndZ;
+            const rearRampEndZ = rearEnd - shiftZ;
+            const axleRampStartZ = rearRampEndZ;
+            const axleRampEndZ = rearStart - shiftZ;
             
-            if (sectionLength <= 0.5*S) return; // Skip se a seção for muito pequena
-            
-            // Calcular quantos retângulos cabem nesta seção
-            const rectCount = Math.floor(sectionLength / reflectiveRectWidth);
-            
-            let globalRectIndex = 0; // Contador global para manter padrão vermelho/branco contínuo
-            
-            for (let i = 0; i < rectCount; i++) {
-                // Começar do início e ir para trás
-                const z = sectionStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
-                
-                // Parar quando chegar no fim desta seção
-                if (sectionStartZ > sectionEndZ && z < sectionEndZ - 0.01*S) break;
-                if (sectionStartZ < sectionEndZ && z < sectionEndZ - 0.01*S) break;
-                
-                const isRed = globalRectIndex % 2 === 0;
-                const stripColor = isRed ? bumperRed : bumperWhite;
-                globalRectIndex++;
-                
-                [-1,1].forEach(side => {
-                    // Fita colada ao chassis
-                    box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
-                        side*(wT/2 + 0.002*S), heightConfig.y, z);
-                });
+            // Pescoço: altura constante pH
+            if (relZ >= neckStartZ && relZ <= neckEndZ) {
+                return pH - 0.12*S;
             }
-        });
+            
+            // Transição frontal (rampa de pH para hT)
+            if (tr.tipo !== 'reta' && relZ > dropStartZ && relZ < dropEndZ) {
+                // relZ vai de 0 a -pL-dropL (negativo)
+                // Calcular fração de 0 a 1
+                const fraction = Math.abs(relZ - dropStartZ) / Math.abs(dropEndZ - dropStartZ);
+                const dy = pH - hT;
+                return pH - dy * fraction - 0.12*S;
+            }
+            
+            // Mesa/Berço: altura constante hT
+            if (relZ >= tableStartZ && relZ <= tableEndZ) {
+                return hT - 0.12*S;
+            }
+            
+            // Rampa traseira (hT para hT + 0.2*S)
+            if (relZ > rearRampStartZ && relZ < rearRampEndZ) {
+                const rearDrop = 0.8*S;
+                const rearDy = 0.2*S;
+                const fraction = Math.abs(relZ - rearRampStartZ) / Math.abs(rearRampEndZ - rearRampStartZ);
+                return hT + rearDy * fraction - 0.12*S;
+            }
+            
+            // Seção de eixos: altura constante axleY
+            if (relZ >= axleRampStartZ && relZ <= axleRampEndZ) {
+                return axleY + 0.12*S;
+            }
+            
+            // Fallback
+            return hT - 0.12*S;
+        }
+        
+        // Desenhar fitas refletivas acompanhando a topografia
+        const fitsStartZ = -pL/2 + shiftZ;
+        const fitsEndZ = rearStart + shiftZ;
+        const fitsLength = Math.abs(fitsStartZ - fitsEndZ);
+        const rectCount = Math.floor(fitsLength / reflectiveRectWidth);
+        
+        for (let i = 0; i < rectCount; i++) {
+            const z = fitsStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+            
+            // Parar quando chegar no fim do veículo
+            if (z < fitsEndZ - 0.01*S) break;
+            
+            // Calcular altura Y para esta posição Z
+            const y = getPranchaHeightAtZ(z);
+            
+            const isRed = i % 2 === 0;
+            const stripColor = isRed ? bumperRed : bumperWhite;
+            
+            [-1,1].forEach(side => {
+                // Fita colada ao chassis
+                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.002*S), y, z);
+            });
+        }
     }
 
     if (comparison && !comparison.includeLoads) return Promise.all(modelPromises);
