@@ -5882,17 +5882,22 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const reflectiveRectWidth = 0.25*S;
         
         // 3 Alturas onde as fitas devem aparecer:
-        // 1. Pescoço (pH): da parte frontal até antes da mesa
-        // 2. Berço/Mesa (hT): da mesa até antes da área dos eixos
-        // 3. Rodas/Traseira (axleY): área dos eixos
-        const axleDeckLen = (tr.tipo !== 'reta' && tr.tipo !== 'carreta' ? getPranchaAxleArea(tr).length * S : 0);
-        const axleAreaStartZ = rearEnd + shiftZ;
-        const axleAreaEndZ = rearEnd + shiftZ + axleDeckLen;
+        // 1. Pescoço (pH): Altura da transição frontal (1.58*S) - na borda do pescoço
+        // 2. Berço/Mesa (hT): Altura da mesa principal (tr.h*S) - na borda superior da mesa
+        // 3. Rodas/Traseira: Altura dos pneus/eixos (axleY ~= 0.49*S) - na borda superior dos eixos
+        const axleDeckLen = (tr.tipo !== 'reta' ? getPranchaAxleArea(tr).length * S : 0);
+        const axleAreaStartZ = rearEnd + shiftZ;  // Início da seção de eixos (traseira da mesa)
+        const axleAreaEndZ = rearStart + shiftZ; // Fim da seção de eixos (traseira do veículo)
+        
+        // Usar alturas mais precisas baseado na estrutura visual
+        const pescocoY = pH - 0.12*S; // Borda inferior do pescoço
+        const berçoY = hT - 0.12*S;   // Borda superior da mesa
+        const rodaY = axleY + 0.12*S; // Borda superior do eixo
         
         const reflectiveHeights = [
-            { y: pH - 0.10*S, startZ: -pL/2 + shiftZ, endZ: shiftZ, name: 'pescoço' },
-            { y: hT - 0.10*S, startZ: shiftZ, endZ: axleAreaStartZ, name: 'berço' },
-            { y: axleY + 0.08*S, startZ: axleAreaEndZ, endZ: axleAreaStartZ, name: 'rodas' }
+            { y: pescocoY, startZ: -pL/2 + shiftZ, endZ: shiftZ, name: 'pescoço' },
+            { y: berçoY, startZ: shiftZ, endZ: axleAreaStartZ, name: 'berço' },
+            { y: rodaY, startZ: axleAreaStartZ, endZ: axleAreaEndZ, name: 'rodas' }
         ];
         
         // Desenhar fitas em cada altura
@@ -5907,16 +5912,19 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             // Calcular quantos retângulos cabem nesta seção
             const rectCount = Math.floor(sectionLength / reflectiveRectWidth);
             
+            let globalRectIndex = 0; // Contador global para manter padrão vermelho/branco contínuo
+            
             for (let i = 0; i < rectCount; i++) {
                 // Começar do início e ir para trás
                 const z = sectionStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
                 
-                // Parar quando chegar no fim desta seção (com tolerância)
+                // Parar quando chegar no fim desta seção
                 if (sectionStartZ > sectionEndZ && z < sectionEndZ - 0.01*S) break;
-                if (sectionStartZ < sectionEndZ && z > sectionEndZ + 0.01*S) break;
+                if (sectionStartZ < sectionEndZ && z < sectionEndZ - 0.01*S) break;
                 
-                const isRed = i % 2 === 0;
+                const isRed = globalRectIndex % 2 === 0;
                 const stripColor = isRed ? bumperRed : bumperWhite;
+                globalRectIndex++;
                 
                 [-1,1].forEach(side => {
                     // Fita colada ao chassis
