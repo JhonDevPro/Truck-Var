@@ -4567,6 +4567,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     const blue = mat(0x0056b3);
     const blueDark = mat(0x004085);
     const blueTampas = mat(0x0056b3);
+    const graphiteDark = mat(0x1a202c, 0.65, 0.2);
     const white = mat(0xf8fafc);
     const deckBase = mat(0x0f172a,0.62,0.32);
     const glass = mat(0x0a0a0a);
@@ -4802,7 +4803,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     }
 
     function drawFrontHoodDetails(width, height, thickness, deckY, frontZ, isBitrem = false) {
-        const outlineColor = blueDark;
+        const outlineColor = graphiteDark;
         const detailColor = mat(0xc0c8d0, 0.6, 0.15);
         
         const topY = deckY + height;
@@ -4810,26 +4811,32 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         
         const outlineThickness = 0.05*S;
         
+        // Borda superior (grafite escuro)
         box(width + outlineThickness*2, outlineThickness, thickness*1.5, outlineColor, 0, topY + outlineThickness/2, frontZ - thickness/2);
         
+        // Bordas laterais (grafite escuro)
         box(outlineThickness, height, thickness*1.5, outlineColor, width/2 + outlineThickness/2, midY, frontZ - thickness/2);
         box(outlineThickness, height, thickness*1.5, outlineColor, -width/2 - outlineThickness/2, midY, frontZ - thickness/2);
         
+        // Sarrafos horizontais (como nas tampas laterais) - grafite escuro
         const horzRailCount = isBitrem ? 2 : 3;
+        const railHeight = 0.075*S;
         for (let i = 1; i < horzRailCount; i++) {
             const railY = deckY + (height * i / horzRailCount);
-            box(width*0.95, 0.03*S, thickness*1.3, detailColor, 0, railY, frontZ - thickness/2);
+            box(width*0.95, railHeight, thickness*1.3, outlineColor, 0, railY, frontZ - thickness/2 - 0.01*S);
         }
         
+        // Sarrafos verticais (como nas tampas laterais) - grafite escuro
         const vertRailCount = Math.max(3, Math.ceil(width / (1.2*S)));
+        const postWidth = 0.09*S;
         for (let i = 1; i < vertRailCount; i++) {
             const railX = -width/2 + (width * i / vertRailCount);
-            box(0.03*S, height*0.9, thickness*1.3, detailColor, railX, midY, frontZ - thickness/2);
+            box(postWidth, height*0.9, thickness*1.3, outlineColor, railX, midY, frontZ - thickness/2 - 0.01*S);
         }
     }
 
     function drawTrailerSideboardDetails(width,length,deckY,height,thickness,centerZ,includeSides) {
-        const railMat = mat(0x64748b,0.42,0.68);
+        const railMat = graphiteDark;
         const postWidth = 0.09*S;
         const railHeight = 0.075*S;
         const railY = [
@@ -4839,11 +4846,12 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         ];
         const postCount = Math.max(4,Math.ceil(length/(1.6*S)));
         const sideX = width/2-thickness/2;
+        const detailOffset = 0.015*S; // Offset para evitar z-fighting
 
         if (includeSides){
             [-1,1].forEach(side=>{
                 railY.forEach(y=>{
-                    box(thickness*1.35,railHeight,length,railMat,side*sideX,y,centerZ);
+                    box(thickness*1.35,railHeight,length,railMat,side*sideX,y,centerZ+side*detailOffset);
                 });
                 for (let i=0;i<=postCount;i++){
                     const z=centerZ-length/2+length*i/postCount;
@@ -4855,7 +4863,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         [-1,1].forEach(end=>{
             const z=centerZ+end*(length/2-thickness/2);
             railY.forEach(y=>{
-                box(width,railHeight,thickness*1.35,railMat,0,y,z);
+                box(width,railHeight,thickness*1.35,railMat,0,y,z+end*detailOffset);
             });
             [-1,1].forEach(side=>{
                 box(postWidth,height,thickness*1.7,railMat,side*sideX,deckY+height/2,z);
