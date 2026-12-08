@@ -5559,14 +5559,15 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         
         // Gap de acoplamento - as fitas NÃO devem atravessá-lo
         const gapStartZ = shiftZ - moduleLength; // Posição Z onde começa o gap
-        const gapEndZ = gapStartZ - tr.bitrem.gap*S; // Posição Z onde termina o gap
+        const gapEndZ = gapStartZ - tr.bitrem.gap*S; // Posição Z onde termina o gap (início do segundo módulo)
+        const secondModuleRearZ = gapEndZ - moduleLength; // Traseira do segundo módulo
         
         // PRIMEIRO MÓDULO: da frente até antes do gap
         for (let i = 0; ; i++) {
             const z = shiftZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
             
-            // Parar quando chegar perto do gap (a fita não pode ultrapassar gapStartZ)
-            if (z < gapStartZ) break;
+            // Parar quando chegar perto do gap (não deixar fita entrar no gap)
+            if (z <= gapStartZ) break;
             
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
@@ -5578,12 +5579,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         }
         
         // SEGUNDO MÓDULO: após o gap até a traseira
-        const secondModuleRearZ = shiftZ - 2*moduleLength - tr.bitrem.gap*S;
         for (let i = 0; ; i++) {
             const z = gapEndZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
             
             // Parar quando chegar na traseira
-            if (z < secondModuleRearZ) break;
+            if (z <= secondModuleRearZ) break;
             
             const isRed = i % 2 === 0;
             const stripColor = isRed ? bumperRed : bumperWhite;
@@ -5623,8 +5623,8 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         
         // Calcular quantos retângulos cabem na lateral (sem espaço entre)
         // Para Padrão, Extensiva, Baú e Sider: adicionar +1 para ter um vermelho a mais
-        const isStandardCarreta = tr.tipo === 'carreta_padrao' || tr.tipo === 'extensiva' || 
-                                   tr.tipo === 'bau' || tr.tipo === 'sider';
+        const isStandardCarreta = tr.tipo === 'carreta' || tr.tipo === 'carreta_ext' || 
+                                   tr.tipo === 'carreta_bau' || tr.tipo === 'sider';
         const extraRectForStandard = isStandardCarreta ? 1 : 0;
         const carretaRectCountPerSide = Math.floor((mL - 0.3*S) / reflectiveRectWidth) + extraRectForStandard;
         
@@ -5877,32 +5877,54 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
         drawRearRamps(wT,tr.tipo==='reta'?hT:hT+0.2*S,rearEnd+shiftZ);
         
-        // Fita refletiva lateral para pranchas (vermelha e branca) - Padrão CONTRAN
-        const pranchaTotalLength = pL + mL + (tr.tipo === 'reta' ? 0 : mL);
+        // ✅ Fita refletiva lateral para pranchas em 3 ALTURAS (vermelha e branca) - Padrão CONTRAN
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
-        const reflectiveStartY = hT - 0.10*S;
         
-        // Posições de início e fim da prancha
-        const pranchaStartZ = -pL + shiftZ; // Posição Z do início da prancha (após pescoço)
-        const pranchaEndZ = pranchaStartZ - pranchaTotalLength; // Fim da prancha
+        // 3 Alturas onde as fitas devem aparecer:
+        // 1. Pescoço (pH): da parte frontal até antes da mesa
+        // 2. Berço/Mesa (hT): da mesa até antes da área dos eixos
+        // 3. Rodas/Traseira (axleY): área dos eixos
+        const axleDeckLen = (tr.tipo !== 'reta' && tr.tipo !== 'carreta' ? getPranchaAxleArea(tr).length * S : 0);
+        const axleAreaStartZ = rearEnd + shiftZ;
+        const axleAreaEndZ = rearEnd + shiftZ + axleDeckLen;
         
-        // Desenhar fitas começando do início, sem ultrapassar o fim
-        for (let i = 0; ; i++) {
-            const z = pranchaStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+        const reflectiveHeights = [
+            { y: pH - 0.10*S, startZ: -pL/2 + shiftZ, endZ: shiftZ, name: 'pescoço' },
+            { y: hT - 0.10*S, startZ: shiftZ, endZ: axleAreaStartZ, name: 'berço' },
+            { y: axleY + 0.08*S, startZ: axleAreaEndZ, endZ: axleAreaStartZ, name: 'rodas' }
+        ];
+        
+        // Desenhar fitas em cada altura
+        reflectiveHeights.forEach(heightConfig => {
+            // Posições específicas para cada seção
+            const sectionStartZ = heightConfig.startZ;
+            const sectionEndZ = heightConfig.endZ;
+            const sectionLength = Math.abs(sectionStartZ - sectionEndZ);
             
-            // Parar quando chegar no fim da prancha
-            if (z < pranchaEndZ) break;
+            if (sectionLength <= 0.5*S) return; // Skip se a seção for muito pequena
             
-            const isRed = i % 2 === 0;
-            const stripColor = isRed ? bumperRed : bumperWhite;
+            // Calcular quantos retângulos cabem nesta seção
+            const rectCount = Math.floor(sectionLength / reflectiveRectWidth);
             
-            [-1,1].forEach(side => {
-                // Fita colada ao chassis
-                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
-                    side*(wT/2 + 0.002*S), reflectiveStartY, z);
-            });
-        }
+            for (let i = 0; i < rectCount; i++) {
+                // Começar do início e ir para trás
+                const z = sectionStartZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+                
+                // Parar quando chegar no fim desta seção (com tolerância)
+                if (sectionStartZ > sectionEndZ && z < sectionEndZ - 0.01*S) break;
+                if (sectionStartZ < sectionEndZ && z > sectionEndZ + 0.01*S) break;
+                
+                const isRed = i % 2 === 0;
+                const stripColor = isRed ? bumperRed : bumperWhite;
+                
+                [-1,1].forEach(side => {
+                    // Fita colada ao chassis
+                    box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                        side*(wT/2 + 0.002*S), heightConfig.y, z);
+                });
+            }
+        });
     }
 
     if (comparison && !comparison.includeLoads) return Promise.all(modelPromises);
