@@ -5613,6 +5613,28 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const deckSideMaterial = usesChassisModel ? deckBase : deckMat;
         drawWoodDeckSegment(wT,0.24*S,mL,0,deckTopY-0.12*S,deckCenterZ,deckSideMaterial);
         drawDeckDetails(wT,mL,deckCenterZ,deckTopY);
+        
+        // ✅ Fita refletiva lateral (vermelha e branca) - Padrão CONTRAN - Contígua colada ao chassis
+        // Para carretas: Padrão (14m), Extensiva (15m), Baú, Sider, Vanderléia
+        const reflectiveRectHeight = 0.12*S;
+        const reflectiveRectWidth = 0.25*S;
+        const reflectiveStartY = deckTopY - 0.10*S;
+        
+        // Calcular quantos retângulos cabem na lateral (sem espaço entre)
+        const carretaRectCountPerSide = Math.floor((mL - 0.3*S) / reflectiveRectWidth);
+        
+        for (let i = 0; i < carretaRectCountPerSide; i++) {
+            const z = shiftZ - (i * reflectiveRectWidth) - reflectiveRectWidth/2;
+            const isRed = i % 2 === 0;
+            const stripColor = isRed ? bumperRed : bumperWhite;
+            
+            [-1,1].forEach(side => {
+                // Fita colada ao chassis (posição Z mais próxima da carreta)
+                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
+                    side*(wT/2 + 0.002*S), reflectiveStartY, z);
+            });
+        }
+        
         const axleLayout = getCarretaAxleLayout(tr);
         const startAxleZ = rearStart + axleLayout.firstFromRear*S;
         
