@@ -11,6 +11,9 @@ function section(start, end) {
     assert.ok(from >= 0 && to > from);
     return source.slice(from, to);
 }
+const vehicles = JSON.parse(vm.runInNewContext(
+    `${section('const bdVeiculos = {', '\n};\n\nfunction isMesaOnlyVehicle')}\nJSON.stringify(bdVeiculos)`
+));
 const context = vm.createContext({
     inputs: { posicao: { value: 'mesa' } },
     composicaoCargas: [],
@@ -41,14 +44,24 @@ function sequence(tr, pos, loads) {
 
 test('carga sobre os eixos respeita a plataforma traseira, não o pescoço', () => {
     const area = getPranchaAxleArea(low);
-    const fits = sequence(low, 'eixos', [cargo(2.35)]);
+    const fits = sequence(low, 'eixos', [cargo(3)]);
     assert.equal(fits.loads.length, 1);
-    assert.ok(Math.abs(area.length - 2.35) < 1e-9);
+    assert.equal(area.length, 3);
     assert.ok(Math.abs(area.start - 7.8) < 1e-9);
     assert.ok(fits.loads[0].inEixos);
-    assert.equal(sequence(low, 'eixos', [cargo(2.36)]).loads.length, 0);
+    assert.equal(sequence(low, 'eixos', [cargo(3.01)]).loads.length, 0);
     assert.equal(context.cargasTransbordo[0].qtd, 1);
     assert.equal(sequence(low, 'mesa', [cargo(7)]).loads.length, 1);
+});
+
+test('todas as pranchas mantêm área de carga com pelo menos 3 x 3 m', () => {
+    const planks = Object.entries(vehicles).filter(([id]) => id.startsWith('prancha_'));
+    assert.ok(planks.length > 0);
+    for (const [id, trailer] of planks) {
+        assert.ok(trailer.w >= 3, `${id} tem largura abaixo de 3 m`);
+        assert.ok(trailer.mesa >= 3, `${id} tem mesa abaixo de 3 m`);
+        assert.ok(getPranchaAxleArea(trailer).length >= 3, `${id} tem plataforma dos eixos abaixo de 3 m`);
+    }
 });
 
 test('par de bobinas ocupa mesa e eixos e respeita ambas as áreas', () => {

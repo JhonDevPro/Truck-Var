@@ -728,9 +728,14 @@ function getDeckTransitionLength(tr) {
 function getPranchaAxleArea(tr) {
     const bridgeLength = 3.15;
     const rearTransition = 0.8;
+    const minimumLoadLength = 3;
     return tr.tipo === 'reta'
         ? { length: Math.min(bridgeLength, tr.mesa), start: Math.max(0, tr.mesa - bridgeLength), height: tr.h }
-        : { length: tr.mesaEixos ?? bridgeLength - rearTransition, start: tr.mesa + rearTransition, height: tr.h + 0.2 };
+        : {
+            length: Math.max(tr.mesaEixos ?? bridgeLength - rearTransition, minimumLoadLength),
+            start: tr.mesa + rearTransition,
+            height: tr.h + 0.2
+        };
 }
 
 function getPranchaLandingGearGeometry(deckHeight, deckThickness = 0.24) {
