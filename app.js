@@ -1022,7 +1022,7 @@ let currentTrailer = bdVeiculos["carreta_padrao"];
 let trailerChassisPromise;
 let draw3DRevision = 0;
 const bitremCapacity = document.getElementById('bitrem_capacity');
-const bitremCapacities = { bitrem_7: '', bitrem_9: '' };
+const bitremCapacities = { bitrem_7: '40', bitrem_9: '48' };
 bitremCapacity.addEventListener('input', () => {
     const id = getActiveTrailerId();
     if (!bdVeiculos[id]?.bitrem) return;
