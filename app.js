@@ -738,6 +738,59 @@ function getPranchaAxleArea(tr) {
         };
 }
 
+function getPranchaReflectiveSections(tr, scale = 1) {
+    const neckLength = tr.pescoco * scale;
+    const neckTop = 1.58 * scale;
+    const deckTop = tr.h * scale;
+    const deckStartZ = tr.tipo === 'reta'
+        ? -neckLength
+        : -neckLength - getDeckTransitionLength(tr) * scale;
+    const deckEndZ = deckStartZ - tr.mesa * scale;
+    const sections = [{
+        startZ: 0,
+        endZ: -neckLength,
+        startY: neckTop,
+        endY: neckTop
+    }];
+
+    if (tr.tipo !== 'reta') {
+        sections.push({
+            startZ: -neckLength,
+            endZ: deckStartZ,
+            startY: 1.58 * scale,
+            endY: deckTop
+        });
+    }
+
+    sections.push({
+        startZ: deckStartZ,
+        endZ: deckEndZ,
+        startY: deckTop,
+        endY: deckTop
+    });
+
+    if (tr.tipo !== 'reta') {
+        const axleArea = getPranchaAxleArea(tr);
+        const rearRampLength = (axleArea.start - tr.mesa) * scale;
+        const axleDeckLength = axleArea.length * scale;
+        const axleDeckTop = (tr.h + 0.2) * scale;
+        sections.push({
+            startZ: deckEndZ,
+            endZ: deckEndZ - rearRampLength,
+            startY: deckTop,
+            endY: axleDeckTop
+        });
+        sections.push({
+            startZ: deckEndZ - rearRampLength,
+            endZ: deckEndZ - rearRampLength - axleDeckLength,
+            startY: axleDeckTop,
+            endY: axleDeckTop
+        });
+    }
+
+    return sections;
+}
+
 function getPranchaLandingGearGeometry(deckHeight, deckThickness = 0.24) {
     const footBottom = 0.12;
     const footHeight = 0.08;
@@ -6026,26 +6079,49 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
 
         drawRearRamps(wT,tr.tipo==='reta'?hT:hT+0.2*S,rearEnd+shiftZ);
         
-        // Fita refletiva somente na mesa plana do berço.
+        // Fitas refletem o perfil próprio de cada seção lateral da prancha.
         const reflectiveRectHeight = 0.12*S;
         const reflectiveRectWidth = 0.25*S;
-        const deckFrontZ = tr.tipo === 'reta'
-            ? -pL + shiftZ
-            : -pL - dropL + shiftZ;
-        const deckRearZ = deckFrontZ - mL;
-        const reflectiveY = hT - 0.12*S;
-        const rectCount = Math.floor(mL / reflectiveRectWidth);
+        const reflectiveSections = getPranchaReflectiveSections(tr, S);
+        let distanceAlong = 0;
 
-        for (let i = 0; i < rectCount; i++) {
-            const z = deckFrontZ - (i + 0.5)*reflectiveRectWidth;
-            if (z - reflectiveRectWidth/2 < deckRearZ) break;
+        reflectiveSections.forEach(section => {
+            const sectionLength = section.startZ - section.endZ;
+            if (sectionLength <= 0) return;
 
-            const stripColor = i % 2 === 0 ? bumperRed : bumperWhite;
-            [-1, 1].forEach(side => {
-                box(0.008*S, reflectiveRectHeight, reflectiveRectWidth, stripColor,
-                    side*(wT/2 + 0.002*S), reflectiveY, z);
-            });
-        }
+            let consumed = 0;
+            while (consumed < sectionLength - 1e-9) {
+                let phase = distanceAlong % reflectiveRectWidth;
+                if (phase < 1e-9 || reflectiveRectWidth - phase < 1e-9) phase = 0;
+                const segmentLength = Math.min(
+                    sectionLength - consumed,
+                    reflectiveRectWidth - phase
+                );
+                const relativeZ = section.startZ - consumed - segmentLength/2;
+                const fraction = (section.startZ - relativeZ) / sectionLength;
+                const surfaceY = section.startY +
+                    (section.endY - section.startY) * fraction;
+                const slope = (section.endY - section.startY) /
+                    (section.endZ - section.startZ);
+                const stripeColor = Math.floor((distanceAlong + 1e-9) / reflectiveRectWidth) % 2 === 0
+                    ? bumperRed
+                    : bumperWhite;
+
+                [-1, 1].forEach(side => {
+                    const stripe = mesh(
+                        new THREE.BoxGeometry(0.008*S, reflectiveRectHeight, segmentLength),
+                        stripeColor,
+                        side*(wT/2 + 0.002*S),
+                        surfaceY - 0.12*S,
+                        relativeZ + shiftZ
+                    );
+                    stripe.rotation.x = -Math.atan(slope);
+                });
+
+                consumed += segmentLength;
+                distanceAlong += segmentLength;
+            }
+        });
     }
 
     if (comparison && !comparison.includeLoads) return Promise.all(modelPromises);

@@ -30,7 +30,12 @@ vm.runInContext(
     section('function positionLoadAllocations', 'const lashingEquipment ='),
     context
 );
-const { getPranchaAxleArea, getPranchaLandingGearGeometry, getLoadSequenceMetrics } = context;
+const {
+    getPranchaAxleArea,
+    getPranchaLandingGearGeometry,
+    getPranchaReflectiveSections,
+    getLoadSequenceMetrics
+} = context;
 const low = { tipo: 'rebaixada', w: 3, h: 0.9, pescoco: 3.6, mesa: 7, eixos: 3, cap: 45 };
 const straight = { ...low, tipo: 'reta', h: 1, mesa: 12.55 };
 const cargo = (comp, type = 'caixa', extra = {}) => ({
@@ -90,6 +95,36 @@ test('pés de desengate ficam acima do chão e abaixo do assoalho do pescoço', 
     const gear = getPranchaLandingGearGeometry(1.58, 0.1);
     assert.ok(gear.footBottom > 0);
     assert.ok(gear.legTop < 1.58 - 0.1);
+});
+
+test('fitas laterais acompanham as alturas e transições de cada tipo de prancha', () => {
+    const sections = getPranchaReflectiveSections(low);
+    assert.equal(sections.length, 5);
+    assert.equal(sections[0].startY, 1.58);
+    assert.equal(sections[1].startY, 1.58);
+    assert.equal(sections[1].endY, low.h);
+    assert.equal(sections[2].startY, low.h);
+    assert.equal(sections[3].endY, low.h + 0.2);
+    assert.equal(sections[4].startY, low.h + 0.2);
+    assert.equal(sections[4].endZ, sections[3].endZ - getPranchaAxleArea(low).length);
+
+    const straightSections = getPranchaReflectiveSections(straight);
+    assert.equal(straightSections.length, 2);
+    assert.equal(straightSections[1].startZ, -straight.pescoco);
+    assert.equal(straightSections[1].startY, straight.h);
+
+    for (const [id, trailer] of Object.entries(vehicles).filter(([id]) => id.startsWith('prancha_'))) {
+        const trailerSections = getPranchaReflectiveSections(trailer, 3);
+        assert.equal(trailerSections.length, trailer.tipo === 'reta' ? 2 : 5, id);
+        trailerSections.forEach((section, index) => {
+            assert.ok(section.startZ > section.endZ, `${id} section ${index} has invalid bounds`);
+            if (index > 0) {
+                assert.equal(section.startZ, trailerSections[index - 1].endZ, `${id} has a section gap`);
+            }
+        });
+        const deckSection = trailerSections[trailer.tipo === 'reta' ? 1 : 2];
+        assert.equal(deckSection.startY, trailer.h * 3, `${id} ignores its configured deck height`);
+    }
 });
 
 test('as pranchas Step respeitam os comprimentos próprios sobre os eixos', () => {
