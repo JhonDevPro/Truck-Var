@@ -166,44 +166,52 @@
                             </select>
                         </div>
                     </div>
-                    <div class="mt-3">
-                        <label for="input_motorista" class="block text-xs font-bold text-slate-700 mb-2 uppercase tracking-wide">Motorista</label>
-                        <select id="input_motorista" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-white text-slate-700">
-                            <option value="motorista_jhon" selected>Motorista Jhon</option>
-                            <option value="motorista_1">Motorista 1</option>
-                            <option value="motorista_2">Motorista 2</option>
-                            <option value="">Sem motorista</option>
-                        </select>
-                    </div>
+                    <details class="vehicle-accordion mt-3">
+                        <summary>Motorista</summary>
+                        <div class="vehicle-accordion-content">
+                            <label for="input_motorista" class="sr-only">Motorista</label>
+                            <select id="input_motorista" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-white text-slate-700">
+                                <option value="motorista_jhon" selected>Motorista Jhon</option>
+                                <option value="motorista_1">Motorista 1</option>
+                                <option value="motorista_2">Motorista 2</option>
+                                <option value="">Sem motorista</option>
+                            </select>
+                        </div>
+                    </details>
                 </div>
 
                 <!-- Info da Carreta/Prancha (Somente Leitura) -->
-                <div class="vehicle-metrics grid grid-cols-2 gap-1.5 pb-2 border-b border-slate-200">
-                    <div>
-                        <label for="info_largura">Largura Externa (m)</label>
-                        <output id="info_largura">—</output>
+                <details class="vehicle-accordion mt-2">
+                    <summary>Medidas do veículo</summary>
+                    <div class="vehicle-accordion-content">
+                        <div class="vehicle-metrics grid grid-cols-2 gap-1.5">
+                            <div>
+                                <label for="info_largura">Largura Externa (m)</label>
+                                <output id="info_largura">—</output>
+                            </div>
+                            <div>
+                                <label for="info_altura">Altura Piso (m)</label>
+                                <output id="info_altura">—</output>
+                            </div>
+                            <div>
+                                <label for="info_pescoco" id="lbl_pescoco">Comp. Pescoço (m)</label>
+                                <output id="info_pescoco">—</output>
+                            </div>
+                            <div>
+                                <label for="info_mesa">Mesa / berço (m)</label>
+                                <output id="info_mesa">—</output>
+                            </div>
+                            <div>
+                                <label for="info_area_carga">Área total de carga (m)</label>
+                                <output id="info_area_carga">—</output>
+                            </div>
+                            <div>
+                                <label for="info_comp_total">Comprimento total (m)</label>
+                                <output id="info_comp_total">—</output>
+                            </div>
+                        </div>
                     </div>
-                    <div>
-                        <label for="info_altura">Altura Piso (m)</label>
-                        <output id="info_altura">—</output>
-                    </div>
-                    <div>
-                        <label for="info_pescoco" id="lbl_pescoco">Comp. Pescoço (m)</label>
-                        <output id="info_pescoco">—</output>
-                    </div>
-                    <div>
-                        <label for="info_mesa">Mesa / berço (m)</label>
-                        <output id="info_mesa">—</output>
-                    </div>
-                    <div>
-                        <label for="info_area_carga">Área total de carga (m)</label>
-                        <output id="info_area_carga">—</output>
-                    </div>
-                    <div>
-                        <label for="info_comp_total">Comprimento total (m)</label>
-                        <output id="info_comp_total">—</output>
-                    </div>
-                </div>
+                </details>
 
                 <div class="grid grid-cols-2 gap-3 pt-2 pb-3 border-b border-slate-200">
                     <div>
