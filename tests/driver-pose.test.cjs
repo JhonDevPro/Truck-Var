@@ -73,7 +73,7 @@ test('não aceita modelo sem ossos necessários para sentar', () => {
     assert.throws(() => context.prepareDriverRig(model(false, 'LeftLeg'), referenceRig), /ossos necessários/);
 });
 
-test('ajusta Jhon sobre o banco do Truck e Toco sem alterar outros motoristas ou veículos', () => {
+test('ajusta Jhon sobre o banco do Bitruck, Truck, Munck e Toco sem alterar outros motoristas ou veículos', () => {
     let bakedLayout;
     const context = vm.createContext({
         THREE: { Box3: class { setFromObject() { return { max: { z: 10 } }; } } },
@@ -92,7 +92,7 @@ test('ajusta Jhon sobre o banco do Truck e Toco sem alterar outros motoristas ou
         context.addRigidVehicleDriver(root, { id: driverId }, vehicleId, layout);
         return { position: root.driver.position, baked: bakedLayout };
     };
-    for (const vehicle of ['truck', 'toco']) {
+    for (const vehicle of ['bitruck', 'truck', 'munck', 'toco']) {
         const jhon = place('motorista_jhon', vehicle);
         assert.ok(jhon.position.y > layout.y);
         assert.ok(jhon.position.z > 10 - layout.z);

@@ -36,7 +36,19 @@ O seletor **Motorista** inicia com **Motorista Jhon**, disponível nos caminhõe
 
 Na VUC Honda, o motorista, o volante, os instrumentos e os pedais ficam à esquerda do veículo, sem espelhar a carroceria original.
 
+O Bitruck usa carroceria de 8,6 m, piso de cálculo de 8,8 m (incluindo 0,2 m de folga) e capacidade informada de 22 t. As demais dimensões são aproximadas; confirme a capacidade útil e os limites por eixo do veículo real antes do transporte.
+
+O caminhão Munck usa a mesma área de carga do Truck (8,2 m no cálculo, incluindo a folga) e capacidade de transporte informada de 10 t. Em **Comandos do Munck**, ajuste patolas, giro, braços, extensão e gancho; aproxime o gancho do topo de uma peça sem amarração para prendê-la e movimentá-la. Soltar altera somente a visualização; alterações na carga ou no veículo restauram as posições do planejamento. A simulação não verifica capacidade de içamento, tabela de carga, estabilidade, colisões ou amarração; confirme essas condições no equipamento real com profissional habilitado.
+
 ## Planejamento de cargas e tubos
+
+A **Vista superior da carga**, abaixo dos diagramas 2D, mostra os modelos vistos de cima, as posições calculadas para as peças alocadas, suas medidas orientadas e uma legenda. Arraste a barra horizontal quando a carroceria não couber na tela. Em pilhas, a projeção mais alta pode encobrir peças inferiores, que continuam listadas na legenda; cargas de transbordo não aparecem na carroceria. A vista representa o planejamento, não a movimentação visual temporária do Munck.
+
+Caixas e paletes de medidas diferentes podem ser organizados lado a lado, respeitando a orientação escolhida, as folgas e os módulos do veículo. O arranjo é aproximado e não necessariamente encontra todas as combinações possíveis. Por enquanto, a distribuição mista lado a lado é aplicada quando todas as cargas alocadas são caixas ou paletes sem posicionamento especial ou sobre outra carga; nos demais casos, permanecem as regras anteriores de organização, inclusive locks e cargas concentradas. Confira o espaço e a estabilidade no veículo real.
+
+Quando não houver espaço para todas as peças, use **Adicionar veículo** no aviso de transbordo: as peças alocadas ficam no veículo atual e as excedentes passam para o novo, inicialmente do mesmo modelo. Escolha outro modelo se necessário e use **Veículos no plano** para alternar entre eles. Uma peça que não caiba continuará indicada para transbordo. Se uma carga empilhada for separada de seu apoio, revise o empilhamento após a transferência. A distribuição considera espaço, não limita automaticamente o peso; sobrepeso continua sendo sinalizado.
+
+**Imprimir Plano de Carga** prepara as vistas 3D, diagramas 2D, vista superior e análise de cada veículo. Na janela de impressão do navegador, escolha **Salvar como PDF**. O plano pode ocupar mais de uma página por veículo; revise os avisos, a capacidade, AET e a amarração antes do transporte. Planejamentos salvos na nuvem incluem os veículos do plano; a aba de tubos mantém seu fluxo de distribuição próprio.
 
 Em **Carreta**, os bitrens de 7 e 9 eixos usam dois módulos de 7 m ou 13 m, respectivamente, com 0,50 m ilustrativo de engate entre eles. O grupo intermediário de dois ou três eixos é centralizado na articulação, parcialmente sob os pisos, e o outro fica na traseira do segundo módulo. O comprimento mostrado é dos dois semirreboques, sem o cavalinho; a área de carga soma somente os pisos. A contagem pressupõe um cavalinho de três eixos, mas o modelo de cavalinho escolhido pode ter outra configuração. Cada peça deve caber em um módulo; cargas que não couberem são indicadas para transbordo. Informe a capacidade útil total do conjunto no campo exibido para habilitar a verificação de peso; ela é salva com o planejamento.
 

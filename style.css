@@ -361,6 +361,30 @@ body {
     background: var(--surface-raised);
 }
 .viewport-diagrams .h-2d-view { background: #f8fafc; }
+.top-view-card { flex: none; overflow: hidden; }
+.top-view-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.35rem;
+    padding: 0.65rem 0.85rem;
+    background: var(--surface-raised);
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.6875rem;
+}
+.top-view-header h3 { font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.top-view-scroll { overflow-x: auto; background: #aaa69b; }
+.top-view-scroll svg { display: block; max-width: none; }
+.top-view-rendered .top-view-schematic { display: none; }
+.top-view-cargo-box { filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.4)); }
+.top-view-note { padding: 0.4rem 0.85rem 0; color: var(--muted); font-size: 0.6875rem; }
+.top-view-legend { padding: 0.4rem 0.85rem 0.7rem; color: var(--text); font-size: 0.75rem; }
+.top-view-legend li { display: flex; align-items: flex-start; gap: 0.4rem; margin-top: 0.2rem; }
+.top-view-legend .swatch { width: 0.8rem; height: 0.8rem; flex: none; margin-top: 0.1rem; border: 1px solid #475569; border-radius: 0.15rem; }
+#print_plan { display: none; }
+.print-progress { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(15, 23, 42, 0.8); color: white; font-weight: 700; }
+.print-progress.hidden { display: none; }
 
 [data-theme="dark"] ::-webkit-scrollbar-track { background: #111827; }
 [data-theme="dark"] ::-webkit-scrollbar-thumb { background: #334155; }
@@ -437,7 +461,8 @@ body {
     .cockpit-shell { grid-template-rows: auto minmax(0, 1fr); overflow: visible; scrollbar-gutter: auto; }
     .cockpit-config.cockpit-config, .cockpit-analysis.cockpit-analysis { height: 100%; overflow: hidden; }
     .cockpit-config > .cockpit-scroll, .cockpit-analysis > .cockpit-scroll { flex: 1; overflow-y: auto; }
-    .cockpit-visual { height: 100%; min-height: 0; align-self: stretch; gap: 1rem; }
+    .cockpit-visual { height: 100%; min-height: 0; align-self: stretch; gap: 1rem; overflow-y: auto; }
+    .viewport-card { flex: 0 0 55%; min-height: 300px; }
     .viewport-card > div:nth-child(2) { min-height: 0; }
     #three-container { height: 100%; min-height: 0; flex: 1; }
     .viewport-diagrams.viewport-diagrams { grid-template-columns: repeat(2, minmax(0, 1fr)); height: 28%; min-height: 130px; max-height: 240px; flex: none; gap: 1rem; }
@@ -478,6 +503,22 @@ body {
     .cockpit-footer { position: sticky; bottom: 0; z-index: 5; }
 }
 @media print {
+    .cockpit-shell { display: none !important; }
+    #print_plan { display: block; color: #0f172a; }
+    .print-vehicle { break-after: page; font: 11pt Arial, sans-serif; }
+    .print-vehicle:last-child { break-after: auto; }
+    .print-vehicle h1 { font-size: 18pt; margin: 0 0 0.3cm; }
+    .print-vehicle h2 { font-size: 14pt; margin: 0.3cm 0; }
+    .print-vehicle h3 { font-size: 11pt; margin: 0.2cm 0; }
+    .print-vehicle p { margin: 0.15cm 0; }
+    .print-vehicle img, .print-vehicle svg { max-width: 100%; height: auto; }
+    .print-vehicle .print-main-view { width: 100%; max-height: 7cm; object-fit: contain; }
+    .print-diagrams { display: flex; gap: 0.3cm; }
+    .print-diagrams img { width: 49%; }
+    .print-vehicle .top-view-scroll { overflow: visible; }
+    .print-vehicle .top-view-scroll svg { width: 100%; }
+    .print-vehicle .top-view-note, .print-vehicle .top-view-legend { padding: 0.1cm 0; }
+    .print-vehicle button, .print-progress { display: none !important; }
     body { height: auto; overflow: visible; background: white; }
     .cockpit-shell { display: block; height: auto; overflow: visible; }
     .cockpit-config.cockpit-config, .cockpit-analysis.cockpit-analysis, .cockpit-visual,
@@ -487,4 +528,7 @@ body {
     #tube_fleet_details li { break-inside: avoid; }
     #three-container { height: 400px; }
     .viewport-diagrams { height: 220px; max-height: none; }
+    .top-view-card { break-inside: avoid; }
+    .top-view-scroll { overflow: visible; }
+    .top-view-scroll svg { width: 100%; height: auto; }
 }

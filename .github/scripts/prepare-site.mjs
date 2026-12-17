@@ -22,7 +22,9 @@ const modelFiles = [
 ];
 // Os dados gzip usam .bin porque o GitHub Pages não serve as URLs terminadas em .gz.
 const vehicleModels = [
+    ['caminhões/bitruck_carroceria_8-6.glb', 'modelos/bitruck.glb.bin'],
     ['caminhões/Truck (2).glb', 'modelos/truck.glb.bin'],
+    ['caminhões/caminhao_munck.glb', 'modelos/munck.glb.bin'],
     ['caminhões/Toco (2).glb', 'modelos/toco.glb.bin'],
     ['caminhões/F350-chevrolet.glb', 'modelos/vuc-chevrolet.glb.bin'],
     ['caminhões/F350-honda_acty.glb', 'modelos/vuc-honda.glb.bin'],

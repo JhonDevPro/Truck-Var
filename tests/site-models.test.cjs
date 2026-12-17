@@ -23,6 +23,8 @@ test('publicação web inclui modelos compactados e originais; shell Android nã
             'OBJ/semi.obj', 'cargas/01palette.glb', 'icons/icon.png', 'assets/iveco-logo.png'
         ].forEach(name => put(name));
         const vehicles = [
+            ['bitruck_carroceria_8-6.glb', 'bitruck.glb.bin'],
+            ['caminhao_munck.glb', 'munck.glb.bin'],
             ['Truck (2).glb', 'truck.glb.bin'], ['Toco (2).glb', 'toco.glb.bin'],
             ['F350-chevrolet.glb', 'vuc-chevrolet.glb.bin'], ['F350-honda_acty.glb', 'vuc-honda.glb.bin'],
             ['F350-mercedes-benz.glb', 'vuc-mercedes.glb.bin'], ['volkswagen_saveiro.glb', 'volkswagen-saveiro.glb.bin'],

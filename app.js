@@ -23,8 +23,10 @@ const bdVeiculos = {
     // w = largura externa (interna + 3 cm de cada lado), w_util = largura interna entre as tampas.
     // mesa = comprimento real do piso: o informado + 20 cm de folga para as cargas.
     // paredesFixas = a lateral já faz parte do modelo 3D (sem tampas opcionais).
-    // cabL/cabH/rearAxles/wheelR só servem para o desenho do perfil lateral 2D.
+    // cabL/cabH/frontAxles/rearAxles/wheelR servem para as representações simplificadas.
+    "caminhao_bitruck": { tipo: "caminhao", grupo: "Bitruck", nome: "Bitruck", modelo: "bitruck", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 8.80, eixos: 4, cap: 22, cabL: 2.3, cabH: 3.3, frontAxles: 2, rearAxles: 2, wheelR: 0.52 },
     "caminhao_truck": { tipo: "caminhao", grupo: "Truck", nome: "Truck", modelo: "truck", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 8.20, eixos: 3, cap: 12, cabL: 2.3, cabH: 3.3, rearAxles: 2, wheelR: 0.52 },
+    "caminhao_munck": { tipo: "caminhao", grupo: "Munck", nome: "Caminhão Munck", modelo: "munck", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 8.20, eixos: 3, cap: 10, cabL: 2.3, cabH: 3.3, rearAxles: 2, wheelR: 0.52 },
     "caminhao_toco": { tipo: "caminhao", grupo: "Toco", nome: "Toco", modelo: "toco", w: 2.50, w_util: 2.44, h: 1.50, pescoco: 0, mesa: 6.20, eixos: 2, cap: 8, cabL: 2.0, cabH: 3.1, rearAxles: 1, wheelR: 0.52 },
     "caminhao_vuc_chevrolet": { tipo: "caminhao", grupo: "VUC", nome: "VUC F350 Chevrolet", modelo: "vuc_chevrolet", paredesFixas: true, w: 2.06, w_util: 2.00, h: 1.10, pescoco: 0, mesa: 4.20, eixos: 2, cap: 1, cabL: 1.9, cabH: 2.6, rearAxles: 1, wheelR: 0.45 },
     "caminhao_vuc_honda": { tipo: "caminhao", grupo: "VUC", nome: "VUC F350 Honda", modelo: "vuc_honda", paredesFixas: true, w: 2.06, w_util: 2.00, h: 1.10, pescoco: 0, mesa: 4.20, eixos: 2, cap: 1, cabL: 1.9, cabH: 2.4, rearAxles: 1, wheelR: 0.45 },
@@ -99,6 +101,25 @@ const VEHICLE_DETAIL_GRAY = 0x383c42;
 // bed = carroceria de carga, wheels = eixos (posição Z e raio do pneu).
 // Cada modelo é remodelado em buildRigidVehicle para casar com as medidas de bdVeiculos.
 const RIGID_VEHICLE_MODELS = {
+    bitruck: {
+        url: './caminhões/bitruck_carroceria_8-6.glb',
+        compressedUrl: './modelos/bitruck.glb.bin',
+        rotationY: Math.PI / 2,
+        unit: 1,
+        groundY: 0.01,
+        bed: { front: 1.57, rear: -7.03, width: 2.60, floor: 1.67, floorWidth: 2.48, centerX: 0 },
+        wheels: { z: [3.49, 1.65, -4.05, -5.45], radius: 0.585, innerX: 0.6 },
+        animationWheels: { z: [1.92, 0.08, -5.62, -7.02], y: 0.58, radius: 0.585, minX: 0.6, maxCenterOffset: 0.6, materials: /^(Tyre_rubber|Ascot_aluminium|Ascot_rubber__chassis)$/, hiddenMeshes: /^Object_(128|130|132)$/ },
+        cabLight: { x: 0, y: 3.1, z: 1.9 },
+        driver: { x: 0.68, y: 2.25, z: 1.4, wheel: { y: 2.35, z: 1.05, tilt: 35, radius: 0.22 } },
+        ivecoLogo: true,
+        paints: [
+            { match: /ruby_red/i, color: VEHICLE_BODY_WHITE },
+            { match: /Independent_bed_paint/i, color: VEHICLE_DETAIL_GRAY },
+            { match: /facade/i, color: VEHICLE_BODY_WHITE, recolorTexture: true }
+        ],
+        interior: /Cab_upholstery|Dashboard_illuminated_display|LED_white|Ruby_seat_stitching/i
+    },
     truck: {
         url: './caminhões/Truck (2).glb',
         compressedUrl: './modelos/truck.glb.bin',
@@ -111,6 +132,26 @@ const RIGID_VEHICLE_MODELS = {
         cabLight: { x: 0, y: 3.1, z: 1.9 },
         driver: { x: 0.68, y: 2.25, z: 1.4, wheel: { y: 2.35, z: 1.05, tilt: 35, radius: 0.22 } },
         ivecoLogo: true,
+        paints: [
+            { match: /ruby_red/i, color: VEHICLE_BODY_WHITE },
+            { match: /Independent_bed_paint/i, color: VEHICLE_DETAIL_GRAY },
+            { match: /facade/i, color: VEHICLE_BODY_WHITE, recolorTexture: true }
+        ],
+        interior: /Cab_upholstery|Dashboard_illuminated_display|LED_white|Ruby_seat_stitching/i
+    },
+    munck: {
+        url: './caminhões/caminhao_munck.glb',
+        compressedUrl: './modelos/munck.glb.bin',
+        rotationY: Math.PI / 2,
+        unit: 1,
+        groundY: 0.01,
+        bed: { front: 1.075, rear: -7.58, width: 2.60, floor: 1.67, floorWidth: 2.48, centerX: 0 },
+        wheels: { z: [3.49, -4.60, -6.00], radius: 0.585, innerX: 0.6 },
+        animationWheels: { z: [2.415, -5.675, -7.075], y: 0.58, radius: 0.585, minX: 0.6, maxCenterOffset: 0.6, materials: /^(Tyre_rubber|Ascot_aluminium|Ascot_rubber__chassis)$/, hiddenMeshes: /^Object_(128|130|132)$/ },
+        cabLight: { x: 0, y: 3.1, z: 2.4 },
+        driver: { x: 0.68, y: 2.25, z: 1.4, wheel: { y: 2.35, z: 1.05, tilt: 35, radius: 0.22 } },
+        ivecoLogo: true,
+        articulatedMunck: true,
         paints: [
             { match: /ruby_red/i, color: VEHICLE_BODY_WHITE },
             { match: /Independent_bed_paint/i, color: VEHICLE_DETAIL_GRAY },
@@ -217,6 +258,8 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_5jfnHsWZfVxxrunMdYPK-g_7njfoMnD
 
 // --- ESTADO GLOBAL DA COMPOSIÇÃO DE CARGAS ---
 let composicaoCargas = [];
+let planVehicles = [];
+let activePlanVehicle = 0;
 let cargasTransbordo = [];
 let editingCargaIndex = null;
 let editingCargoRotationBefore;
@@ -1018,6 +1061,8 @@ const ctxSide = els.sideCanvas.getContext('2d');
 const ctxRear = els.rearCanvas.getContext('2d');
 
 let scene, camera, renderer, controls, trailerGroup, loadGroup, sceneGrid;
+let topViewRenderer, topViewCamera, topViewLayout;
+let currentDrawReady = Promise.resolve();
 let currentTrailer = bdVeiculos["carreta_padrao"];
 let trailerChassisPromise;
 let draw3DRevision = 0;
@@ -1173,7 +1218,8 @@ const DRIVER_MODELS = {
         url: './model.glb', compressedUrl: './modelos/motorista-jhon.glb.bin', poseReference: 'motorista_1',
         elbowPole: { x: 0.3, y: -1, z: -1.2 },
         vehicleOffsets: {
-            truck: { y: 0.13, z: -0.17 }, toco: { y: 0.13, z: -0.17 },
+            bitruck: { y: 0.13, z: -0.17 }, truck: { y: 0.13, z: -0.17 },
+            munck: { y: 0.13, z: -0.17 }, toco: { y: 0.13, z: -0.17 },
             scania_s_730: { y: 0, z: -0.10 },
             vuc_honda: { y: 0, z: -0.15 }, saveiro: { y: 0, z: -0.10 }
         }
@@ -1747,9 +1793,18 @@ function buildRigidVehicle(source, cfg, spec, ivecoLogo) {
     };
 
     source.updateMatrixWorld(true);
+    const munckRoots = cfg.articulatedMunck
+        ? ['munck_base', 'patola_dir', 'patola_esq', 'munck_giro'].map(name => {
+            const node = source.getObjectByName(name);
+            if (!node) throw new Error(`O modelo Munck não contém a peça ${name}.`);
+            return node;
+        })
+        : [];
+    const articulatedMeshes = new Set();
+    munckRoots.forEach(node => node.traverse(child => articulatedMeshes.add(child)));
     const meshes = [];
     source.traverse(node => {
-        if (node.isMesh) meshes.push(node);
+        if (node.isMesh && !articulatedMeshes.has(node)) meshes.push(node);
     });
 
     const point = [0, 0, 0];
@@ -1862,6 +1917,26 @@ function buildRigidVehicle(source, cfg, spec, ivecoLogo) {
         root.add(pivot);
     });
 
+    if (cfg.articulatedMunck) {
+        const equipment = new THREE.Group();
+        equipment.name = 'munck_equipamento';
+        equipment.position.set(-bed.centerX * scale, -cfg.groundY * scale, -bed.front * scale);
+        equipment.rotation.y = cfg.rotationY;
+        equipment.scale.setScalar(scale * cfg.unit);
+        munckRoots.forEach(node => {
+            const part = node.clone(true);
+            part.traverse(child => {
+                if (child.isMesh) {
+                    child.castShadow = true;
+                    child.receiveShadow = true;
+                    child.userData.sharedResource = true;
+                }
+            });
+            equipment.add(part);
+        });
+        root.add(equipment);
+    }
+
     if (cfg.bedFloorColor !== undefined) {
         const floor = new THREE.Mesh(
             new THREE.PlaneGeometry(spec.w_util, spec.mesa),
@@ -1894,6 +1969,136 @@ function setVehicleModelStatus(message, isError = false) {
     status.classList.toggle('text-red-700', isError);
     status.classList.toggle('text-slate-600', !isError);
 }
+
+const munckControls = document.getElementById('munck_controls');
+const munckCargoSelect = document.getElementById('munck_carga');
+const munckStatus = document.getElementById('munck_status');
+const munckAttachButton = document.getElementById('munck_attach');
+const munckReleaseButton = document.getElementById('munck_release');
+const munckInputs = Object.fromEntries(
+    ['patolas', 'pes', 'giro', 'braco', 'lanca', 'tele', 'gancho']
+        .map(name => [name, document.getElementById(`munck_${name}`)])
+);
+let munckRig = null;
+let munckCargo = [];
+let munckAttached = null;
+
+function createMunckRig(vehicle) {
+    const names = ['patola_dir', 'patola_esq', 'patola_pe_dir', 'patola_pe_esq',
+        'munck_giro', 'munck_braco', 'munck_lanca', 'munck_telescopica', 'munck_gancho'];
+    const parts = Object.fromEntries(names.map(name => {
+        const object = vehicle.getObjectByName(name);
+        if (!object) throw new Error(`O modelo Munck não contém a peça ${name}.`);
+        return [name, { object, position: object.position.clone(), rotation: object.rotation.clone() }];
+    }));
+    const cable = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+        new THREE.LineBasicMaterial({ color: 0x333333 })
+    );
+    parts.munck_gancho.object.parent.add(cable);
+    return { parts, cable };
+}
+
+function applyMunckPose(rig, values) {
+    const p = rig.parts;
+    const radians = THREE.MathUtils.degToRad;
+    p.patola_dir.object.position.z = p.patola_dir.position.z + values.patolas;
+    p.patola_esq.object.position.z = p.patola_esq.position.z - values.patolas;
+    p.patola_pe_dir.object.position.y = p.patola_pe_dir.position.y - values.pes;
+    p.patola_pe_esq.object.position.y = p.patola_pe_esq.position.y - values.pes;
+    p.munck_giro.object.rotation.y = p.munck_giro.rotation.y + radians(values.giro);
+    p.munck_braco.object.rotation.z = p.munck_braco.rotation.z + radians(values.braco);
+    p.munck_lanca.object.rotation.z = p.munck_lanca.rotation.z + radians(values.lanca);
+    p.munck_telescopica.object.position.x = p.munck_telescopica.position.x + values.tele;
+    const hook = p.munck_gancho.object;
+    hook.rotation.z = p.munck_gancho.rotation.z - radians(values.braco + values.lanca);
+    hook.parent.updateWorldMatrix(true, false);
+    const down = new THREE.Vector3(0, -values.gancho, 0)
+        .applyQuaternion(hook.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    hook.position.copy(p.munck_gancho.position).add(down);
+    const cablePositions = rig.cable.geometry.attributes.position;
+    cablePositions.setXYZ(0, p.munck_gancho.position.x, p.munck_gancho.position.y, p.munck_gancho.position.z);
+    cablePositions.setXYZ(1, hook.position.x, hook.position.y, hook.position.z);
+    cablePositions.needsUpdate = true;
+    rig.cable.geometry.computeBoundingSphere();
+}
+
+function munckHookPoint(rig) {
+    const bounds = new THREE.Box3().setFromObject(rig.parts.munck_gancho.object);
+    if (bounds.isEmpty()) throw new Error('Não foi possível localizar o gancho do Munck.');
+    const point = bounds.getCenter(new THREE.Vector3());
+    point.y = bounds.min.y;
+    return point;
+}
+
+function updateMunckPose() {
+    if (!munckRig) return;
+    const values = Object.fromEntries(Object.entries(munckInputs).map(([name, input]) => [name, Number(input.value)]));
+    applyMunckPose(munckRig, values);
+    if (munckAttached) {
+        const position = munckHookPoint(munckRig).add(munckAttached.offset);
+        munckAttached.object.position.copy(loadGroup.worldToLocal(position));
+    }
+}
+
+function resetMunckCargo() {
+    munckCargo = [];
+    munckAttached = null;
+    munckRig = null;
+    munckCargoSelect.replaceChildren();
+    munckAttachButton.disabled = true;
+    munckReleaseButton.disabled = true;
+    munckCargoSelect.disabled = false;
+    munckStatus.textContent = 'Aproxime o gancho do topo da peça para prendê-la.';
+}
+
+function registerMunckCargo(object, carga, lashing) {
+    const index = munckCargo.length;
+    munckCargo.push({ object, lashing });
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = `${index + 1}. ${getCargoLabel(carga.type)}`;
+    munckCargoSelect.appendChild(option);
+    munckAttachButton.disabled = !munckRig;
+}
+
+Object.values(munckInputs).forEach(input => input.addEventListener('input', updateMunckPose));
+munckAttachButton.addEventListener('click', () => {
+    const cargo = munckCargo[Number(munckCargoSelect.value)];
+    if (!munckRig || !cargo) {
+        munckStatus.textContent = 'Adicione uma peça ao planejamento e aguarde o carregamento do Munck.';
+        return;
+    }
+    if (cargo.lashing) {
+        munckStatus.textContent = 'Remova a amarração da peça antes de içá-la.';
+        return;
+    }
+    const bounds = new THREE.Box3().setFromObject(cargo.object);
+    if (bounds.isEmpty()) {
+        munckStatus.textContent = 'Aguarde o carregamento do modelo da carga.';
+        return;
+    }
+    const top = bounds.getCenter(new THREE.Vector3());
+    top.y = bounds.max.y;
+    const hook = munckHookPoint(munckRig);
+    if (hook.distanceTo(top) > 0.8 * 3) {
+        munckStatus.textContent = 'Aproxime o gancho do topo da peça antes de prendê-la.';
+        return;
+    }
+    const position = cargo.object.getWorldPosition(new THREE.Vector3());
+    munckAttached = { object: cargo.object, offset: position.sub(hook) };
+    munckCargoSelect.disabled = true;
+    munckAttachButton.disabled = true;
+    munckReleaseButton.disabled = false;
+    munckStatus.textContent = 'Peça presa ao gancho. Movimente o Munck ou solte a peça.';
+});
+munckReleaseButton.addEventListener('click', () => {
+    munckAttached = null;
+    munckCargoSelect.disabled = false;
+    munckAttachButton.disabled = false;
+    munckReleaseButton.disabled = true;
+    munckStatus.textContent = 'Peça solta na visualização. O planejamento não foi alterado.';
+});
 
 function frameVehicleView() {
     const bounds = new THREE.Box3().setFromObject(trailerGroup);
@@ -2068,6 +2273,93 @@ function getGridMetrics(tr, carga, isCarreta, cComp = carga.comp) {
 
 function getStackCount(carga, baseIndex, camadas = Math.max(1, Number.parseInt(carga.camadas, 10) || 1)) {
     return Math.max(0, Math.min(camadas, carga.qtd - baseIndex * camadas));
+}
+
+function getCargoBasePlacements(carga, grid, startOffset, length = carga.comp) {
+    if (grid.placements) return grid.placements;
+    const width = Math.max(0.1, carga.larg);
+    return Array.from({ length: grid.pecasNaBase }, (_, i) => {
+        const row = Math.floor(i / grid.maxCols);
+        const column = i % grid.maxCols;
+        const rowItems = Math.min(grid.maxCols, grid.pecasNaBase - row * grid.maxCols);
+        const rowWidth = rowItems * width + Math.max(0, rowItems - 1) * grid.gap;
+        return {
+            x: grid.centerX - rowWidth / 2 + width / 2 + column * (width + grid.gap),
+            offset: grid.rowOffsets ? grid.rowOffsets[row] : startOffset + row * (length + grid.gap),
+            layers: getStackCount(carga, i, grid.camadas)
+        };
+    });
+}
+
+function packMixedBoxes(tr, isCarreta, loads, pos) {
+    const isBoxOrPallet = type => ['caixa', 'caixa_metalica', 'palete_caixas'].includes(type) ||
+        (type.startsWith('glb:') && !/container/i.test(type) && /palet|pallet|palette|box|carton|caixa/i.test(type));
+    if (loads.length < 2 || loads.some(load => !isBoxOrPallet(load.carga.type) ||
+        load.carga.colocarSobreAnterior || load.isConcentrada || load.grid.isDistributed ||
+        load.carga.larg > load.grid.availableWidth + 1e-9)) return null;
+
+    const axle = !isCarreta && pos === 'eixos';
+    const areaLength = axle ? getPranchaAxleArea(tr).length : tr.mesa;
+    const modules = tr.bitrem
+        ? [{ start: 0, end: tr.bitrem.moduleLength }, {
+            start: tr.bitrem.moduleLength + tr.bitrem.gap,
+            end: 2 * tr.bitrem.moduleLength + tr.bitrem.gap
+        }]
+        : [{ start: 0, end: areaLength }];
+    const occupied = [];
+    const availableWidth = loads[0].grid.availableWidth;
+    const centerX = getLoadAreaCenterX(tr);
+    const left = centerX - availableWidth / 2;
+    const right = centerX + availableWidth / 2;
+    const usableArea = modules.reduce((area, module) => area + (module.end - module.start) * availableWidth, 0);
+    if (loads.reduce((area, load) => area + load.grid.pecasNaBase * load.carga.comp * load.carga.larg, 0) > usableArea + 1e-9) {
+        return { loads, totalComp: Infinity, mesaComp: Infinity, eixoComp: Infinity, valid: false };
+    }
+    let valid = true;
+    for (const load of loads) {
+        const { carga, grid } = load;
+        const placements = [];
+        for (let index = 0; index < grid.pecasNaBase; index++) {
+            let found = null;
+            for (const module of modules) {
+                const start = Math.max(module.start + (tr.bitrem ? 0.2 : 0), load.clearance);
+                const candidates = [...new Set([start, ...occupied.map(item => item.end + Math.max(item.gap, grid.gap))])]
+                    .filter(offset => offset >= start - 1e-9 && offset + carga.comp <= module.end + 1e-9)
+                    .sort((a, b) => a - b);
+                for (const offset of candidates) {
+                    const intervals = occupied.filter(item =>
+                        offset < item.end + Math.max(item.gap, grid.gap) - 1e-9 &&
+                        offset + carga.comp + Math.max(item.gap, grid.gap) > item.start + 1e-9)
+                        .sort((a, b) => a.left - b.left);
+                    let side = left;
+                    for (const item of intervals) {
+                        const gap = Math.max(item.gap, grid.gap);
+                        if (side + carga.larg + gap <= item.left + 1e-9) break;
+                        side = Math.max(side, item.right + gap);
+                    }
+                    if (side + carga.larg <= right + 1e-9) {
+                        found = { start: offset, end: offset + carga.comp, left: side, right: side + carga.larg, gap: grid.gap };
+                        break;
+                    }
+                }
+                if (found) break;
+            }
+            if (!found) { valid = false; break; }
+            occupied.push(found);
+            placements.push({ x: (found.left + found.right) / 2, offset: found.start, layers: getStackCount(carga, index, grid.camadas) });
+        }
+        grid.placements = placements;
+        load.startOffset = placements.length ? Math.min(...placements.map(item => item.offset)) : 0;
+        grid.totalComp = placements.length ? Math.max(...placements.map(item => item.offset + carga.comp)) - load.startOffset : 0;
+        load.stackBaseHeight = 0;
+        load.inEixos = axle;
+        if (!valid) break;
+    }
+    if (!valid) return { loads, totalComp: Infinity, mesaComp: Infinity, eixoComp: Infinity, valid: false };
+    const end = occupied.reduce((max, item) => Math.max(max, item.end), 0);
+    const width = occupied.length ? Math.max(...occupied.map(item => item.right)) - Math.min(...occupied.map(item => item.left)) : 0;
+    loads.forEach(load => { load.grid.totalLarg = width; });
+    return { loads, totalComp: end, mesaComp: axle ? 0 : end, eixoComp: axle ? end : 0, valid: true };
 }
 
 function applyStackingPositions(loads, allocations) {
@@ -2465,6 +2757,9 @@ function positionLoadAllocations(tr, isCarreta, allocations) {
             isHeavyRearLockContainer
         }];
     });
+
+    const mixedBoxes = packMixedBoxes(tr, isCarreta, loads, pos);
+    if (mixedBoxes) return { ...mixedBoxes, allocations };
 
     if (tr.bitrem) {
         const { moduleLength, gap: couplingGap } = tr.bitrem;
@@ -4397,9 +4692,11 @@ function analyzeAndDraw() {
     const spilloverAlert = document.getElementById('spillover_alert');
     if (activeCargaTab === 'tubos') {
         spilloverAlert.classList.add('hidden');
+        document.getElementById('spillover_add_vehicle').classList.add('hidden');
         spilloverAlert.textContent = '';
         lashingAnalysis.classList.add('hidden');
         analyzeTubesAndDraw(tr, isCarreta);
+        renderPlanVehicles();
         return;
     }
     const usesGates = usesSideGates(tr, isCarreta);
@@ -4420,6 +4717,7 @@ function analyzeAndDraw() {
     renderCargoAnalysisSummary(loadSequence, pesoTotal);
     renderLashingAnalysis(loadSequence);
     spilloverAlert.classList.toggle('hidden', cargasTransbordo.length === 0);
+    document.getElementById('spillover_add_vehicle').classList.toggle('hidden', cargasTransbordo.length === 0);
     if (cargasTransbordo.length) {
         const suggestion = getSpilloverSuggestion();
         spilloverAlert.textContent = `⚠️ EXCEDENTE DE CARGA: ${suggestion.totalPieces} peças não couberam. Veículo sugerido para o transbordo: ${suggestion.vehicle}`;
@@ -4579,6 +4877,7 @@ function analyzeAndDraw() {
 
     draw3D(tr, pos, isCarreta);
     draw2D(tr, pos, isCarreta);
+    renderPlanVehicles();
 }
 
 // --- Desenho 3D ---
@@ -4600,7 +4899,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         cargoStatus.classList.toggle('text-red-700', cargoModelErrors.size > 0);
         cargoStatus.classList.toggle('text-slate-600', cargoModelErrors.size === 0);
     };
-    if (!comparison) updateCargoModelStatus();
+    if (!comparison) {
+        updateCargoModelStatus();
+        resetMunckCargo();
+        munckControls.classList.toggle('hidden', tr.modelo !== 'munck');
+    }
     const clearGroup = (group) => {
         while (group.children.length) {
             const obj = group.children.pop();
@@ -5238,6 +5541,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         box(wT*.98, cabHeight - deckY + .24*S, cabLength, white, 0, (cabHeight + deckY - .24*S)/2, shiftZ + cabLength/2 + .05*S);
         const wheelRadius = (tr.wheelR ?? .5) * S;
         const wheelZs = [shiftZ + cabLength*.55];
+        if (tr.frontAxles === 2) wheelZs.push(shiftZ + 0.08*S);
         for (let i = 0; i < (tr.rearAxles ?? 1); i++) wheelZs.push(shiftZ - mL + (1 + i*1.3)*S);
         wheelZs.forEach(z => [-1, 1].forEach(side => {
             wheel(side*(wT/2 - .2*S), wheelRadius, z, wheelRadius, .3*S, trailerGroup, false);
@@ -5252,7 +5556,12 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             const object = vehicle.clone(true);
             object.scale.setScalar(S);
             object.position.set(0, 0, shiftZ);
+            if (!comparison && tr.modelo === 'munck') munckRig = createMunckRig(object);
             trailerGroup.add(object);
+            if (!comparison && tr.modelo === 'munck') {
+                updateMunckPose();
+                munckAttachButton.disabled = munckCargo.length === 0;
+            }
             if (comparison?.includeLoads) {
                 object.traverse(node => {
                     if (node.userData.hiddenInTransport) node.visible = false;
@@ -6251,7 +6560,6 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             ? getPranchaAxleArea(tr).height*S : (isCarreta ? deckY + (usesChassisModel ? 0.002*S : 0) : hT);
         const loadY = loadDeckY +
             stackBaseHeight * S + cH/2;
-        const loadZ_start = loadFrontZ-startOffset*S;
         
         const baseItem = new THREE.Group();
         const generalInstances = [];
@@ -7078,24 +7386,18 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                 }
             }
         } else {
-            for (let i = 0; i < grid.pecasNaBase; i++) {
-                const r = Math.floor(i / grid.maxCols);
-                const c = i % grid.maxCols;
-                
-                const rowItems = Math.min(grid.maxCols, grid.pecasNaBase - r * grid.maxCols);
-                const rowW = rowItems * footprintW + Math.max(0, rowItems - 1) * grid.gap * S;
-                
-                const itemX = grid.centerX * S - rowW / 2 + footprintW / 2 + c * (footprintW + grid.gap * S);
-                const rowOffset = grid.rowOffsets ? grid.rowOffsets[r] - startOffset : r * (carga.comp + grid.gap);
-                const itemZ = loadZ_start - footprintL / 2 - rowOffset * S;
-                for (let layer = 0; layer < getStackCount(carga, i, grid.camadas); layer++) {
+            getCargoBasePlacements(carga, grid, startOffset).forEach(placement => {
+                const itemX = placement.x * S;
+                const itemZ = loadFrontZ - placement.offset * S - footprintL / 2;
+                for (let layer = 0; layer < placement.layers; layer++) {
                     const inst = baseItem.clone();
                     inst.position.set(itemX, loadY + layer * cH, itemZ);
                     loadGroup.add(inst);
+                    if (!comparison && tr.modelo === 'munck') registerMunckCargo(inst, carga, lashing);
                     drawLoadLashing(carga, inst.position.x, inst.position.y, inst.position.z, footprintW, cH, footprintL, loadY - cH/2 - stackBaseHeight*S, lashing, false);
                     if (generalCargoByType.has(carga.type)) generalInstances.push(inst);
                 }
-            }
+            });
         }
         if (generalInstances.length) {
             pendingCargoModels++;
@@ -7339,9 +7641,268 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     camera.near=.1; camera.far=totalLen*8;
     camera.updateProjectionMatrix();
     controls.update();
+    currentDrawReady = Promise.all(modelPromises).then(() => {
+        if (isCurrent()) renderTopViewScene();
+    });
+    currentDrawReady.catch(error => console.error('Não foi possível atualizar a vista superior 3D.', error));
+}
+
+function renderTopViewScene() {
+    if (!scene || !topViewLayout) return;
+    const { width, height, left, centerY, scale, image, svg } = topViewLayout;
+    try {
+        if (!topViewRenderer) {
+            topViewRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+            topViewCamera = new THREE.OrthographicCamera();
+        }
+        const resolution = Math.min(1, 2048 / width, 2048 / height);
+        topViewRenderer.setSize(Math.max(1, Math.round(width * resolution)), Math.max(1, Math.round(height * resolution)));
+        const halfWidth = width * 3 / (2 * scale);
+        const halfHeight = height * 3 / (2 * scale);
+        topViewCamera.left = -halfWidth;
+        topViewCamera.right = halfWidth;
+        topViewCamera.top = halfHeight;
+        topViewCamera.bottom = -halfHeight;
+        topViewCamera.near = 0.1;
+        topViewCamera.far = 1000;
+        const x = 3 * (height / 2 - centerY) / scale;
+        const z = 4.5 - 3 * (width / 2 - left) / scale;
+        topViewCamera.position.set(x, 400, z);
+        topViewCamera.up.set(-1, 0, 0);
+        topViewCamera.lookAt(x, 0, z);
+        topViewCamera.updateProjectionMatrix();
+        const background = scene.background;
+        const gridVisible = sceneGrid.visible;
+        try {
+            scene.background = null;
+            sceneGrid.visible = false;
+            topViewRenderer.render(scene, topViewCamera);
+        } finally {
+            scene.background = background;
+            sceneGrid.visible = gridVisible;
+        }
+        image.setAttribute('href', topViewRenderer.domElement.toDataURL('image/png'));
+        svg.classList.add('top-view-rendered');
+    } catch (error) {
+        console.error('Não foi possível renderizar a vista superior 3D.', error);
+        svg.classList.remove('top-view-rendered');
+        document.getElementById('top_view_description').textContent =
+            'Não foi possível renderizar os modelos na vista superior; exibindo o esquema do planejamento.';
+    }
+}
+
+function getTopViewCargoPlacements(tr, pos, isCarreta, loads) {
+    const deckStart = isCarreta ? 0 : tr.pescoco + getDeckTransitionLength(tr);
+    const axleStart = !isCarreta ? getPranchaAxleArea(tr).start : 0;
+    const placements = [];
+    loads.forEach(load => {
+        const { carga, grid, startOffset, stackBaseHeight, splitCoils } = load;
+        if (splitCoils) {
+            const sideways = getCargoRotation(load.originalCarga) % 180 === 90;
+            const modelLength = Math.max(0.1, sideways ? carga.larg : carga.comp) / 2;
+            const modelWidth = Math.max(0.1, sideways ? carga.comp : carga.larg);
+            [load.mesaStartOffset, axleStart + load.eixoStartOffset].forEach(areaOffset => {
+                getCargoBasePlacements(carga, grid, areaOffset, modelLength).forEach(item => {
+                    const length = sideways ? modelWidth : modelLength;
+                    const width = sideways ? modelLength : modelWidth;
+                    placements.push({
+                        load, x: item.x, offset: deckStart + item.offset + modelLength / 2 - length / 2,
+                        length, width, layers: item.layers,
+                        height: stackBaseHeight + item.layers * carga.alt
+                    });
+                });
+            });
+        } else {
+            const areaStart = deckStart + (!isCarreta && pos === 'eixos' ? axleStart : 0);
+            getCargoBasePlacements(carga, grid, startOffset).forEach(item => placements.push({
+                load, x: item.x, offset: areaStart + item.offset,
+                length: Math.max(0.1, carga.comp), width: Math.max(0.1, carga.larg),
+                layers: item.layers, height: stackBaseHeight + item.layers * carga.alt
+            }));
+        }
+    });
+    return placements.sort((a, b) => a.height - b.height);
+}
+
+function drawTopView(tr, pos, isCarreta) {
+    const svg = document.getElementById('topView');
+    const legend = document.getElementById('top_view_legend');
+    const description = document.getElementById('top_view_description');
+    svg.replaceChildren();
+    legend.replaceChildren();
+    const ns = 'http://www.w3.org/2000/svg';
+    const element = (tag, attrs, text, parent = svg) => {
+        const node = document.createElementNS(ns, tag);
+        Object.entries(attrs).forEach(([name, value]) => node.setAttribute(name, String(value)));
+        if (text !== undefined) node.textContent = text;
+        parent.appendChild(node);
+        return node;
+    };
+    const format = value => value.toFixed(2).replace('.', ',');
+    const colors = ['#e9b46b', '#a8d5ba', '#9ec5e5', '#e3b2b4', '#d2c3e8', '#e9d990'];
+    const tube = activeCargaTab === 'tubos' ? getTubeMetrics(tr) : null;
+    const sequence = tube ? null : getLoadSequenceMetrics(tr, isCarreta);
+    const placements = sequence ? getTopViewCargoPlacements(tr, pos, isCarreta, sequence.loads) : [];
+    const tubePositions = tube
+        ? getTubePositions(tube, tube.mixed ? tube.loaded : Math.min(tube.loaded, 1200), getLoadAreaCenterX(tr) * 1000)
+        : [];
+    const visibleTubes = tubePositions.slice(-1200).sort((a, b) =>
+        a.centerYMm + a.diameterMm / 2 - b.centerYMm - b.diameterMm / 2);
+    const availableWidth = usesSideGates(tr, isCarreta) ? tr.w_util : tr.w;
+    const axle = !isCarreta ? getPranchaAxleArea(tr) : null;
+    const deckStart = isCarreta ? 0 : tr.pescoco + getDeckTransitionLength(tr);
+    const totalLength = isCarreta ? tr.mesa : deckStart + (tr.tipo === 'reta'
+        ? tr.mesa : axle.start + axle.length);
+    let minSide = -availableWidth / 2, maxSide = availableWidth / 2;
+    let minLength = 0, maxLength = totalLength;
+    placements.forEach(item => {
+        minSide = Math.min(minSide, item.x - item.width / 2);
+        maxSide = Math.max(maxSide, item.x + item.width / 2);
+        minLength = Math.min(minLength, item.offset);
+        maxLength = Math.max(maxLength, item.offset + item.length);
+    });
+    visibleTubes.forEach(item => {
+        minSide = Math.min(minSide, (item.xMm - item.diameterMm / 2) / 1000);
+        maxSide = Math.max(maxSide, (item.xMm + item.diameterMm / 2) / 1000);
+    });
+    if (tube && visibleTubes.length) {
+        minLength = Math.min(minLength, (tr.mesa - tube.tubeLengthM) / 2);
+        maxLength = Math.max(maxLength, (tr.mesa + tube.tubeLengthM) / 2);
+    }
+    minSide -= 0.7;
+    maxSide += 0.7;
+    const viewportWidth = document.getElementById('top_view_scroll').clientWidth;
+    const frontSpace = Math.max(3.2, (tr.cabL || 4) + 0.5);
+    const scale = Math.max(40, Math.min(80, (viewportWidth - 85) / Math.max(totalLength + frontSpace, 1)));
+    const left = frontSpace * scale - minLength * scale;
+    const top = 70;
+    const centerY = top - minSide * scale;
+    const width = Math.max(viewportWidth, Math.ceil(left + maxLength * scale + 85));
+    const height = Math.ceil(top + (maxSide - minSide) * scale + 45);
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.classList.remove('top-view-rendered');
+    const image = element('image', { x: 0, y: 0, width, height });
+    topViewLayout = { width, height, left, centerY, scale, image, svg };
+
+    const rect = (start, length, fill, stroke = '#475569') => element('rect', {
+        x: left + start * scale, y: centerY - availableWidth * scale / 2,
+        width: length * scale, height: availableWidth * scale,
+        fill, stroke, 'stroke-width': 2, class: 'top-view-schematic'
+    });
+    const text = (x, y, value, attrs = {}) => element('text', {
+        x, y, fill: '#17243a', 'font-family': 'Arial, sans-serif', 'font-size': 12,
+        'text-anchor': 'middle', ...attrs
+    }, value);
+    const segmentLabel = (start, length, label) => {
+        const x1 = left + start * scale, x2 = left + (start + length) * scale;
+        const y = top - 26;
+        element('line', { x1, x2, y1: y, y2: y, stroke: '#fff', 'stroke-width': 2 });
+        [x1, x2].forEach(x => element('line', { x1: x, x2: x, y1: y - 6, y2: y + 6, stroke: '#fff', 'stroke-width': 2 }));
+        const labelWidth = Math.max(62, label.length * 7 + 16);
+        element('rect', { x: (x1 + x2 - labelWidth) / 2, y: y - 28, width: labelWidth, height: 23, rx: 5, fill: '#0b315c', stroke: '#dce6f2' });
+        text((x1 + x2) / 2, y - 12, label, { fill: '#fff', 'font-weight': 'bold' });
+    };
+
+    element('rect', { x: left - 62, y: centerY - 31, width: 54, height: 62, rx: 9, fill: '#e2e8f0', stroke: '#64748b', 'stroke-width': 2, class: 'top-view-schematic' });
+    element('rect', { x: left - 57, y: centerY - 23, width: 10, height: 46, rx: 3, fill: '#64748b', class: 'top-view-schematic' });
+    text(left - 28, centerY + 4, tr.tipo === 'caminhao' ? 'Cabine' : 'Frente', { 'font-size': 9, class: 'top-view-schematic' });
+    if (tr.bitrem) {
+        const { moduleLength, gap } = tr.bitrem;
+        rect(0, moduleLength, '#c6b59e');
+        rect(moduleLength + gap, moduleLength, '#c6b59e');
+        segmentLabel(0, moduleLength, `${format(moduleLength)} m`);
+        segmentLabel(moduleLength + gap, moduleLength, `${format(moduleLength)} m`);
+    } else if (isCarreta) {
+        rect(0, tr.mesa, '#c6b59e');
+        segmentLabel(0, tr.mesa, `${format(tr.mesa)} m`);
+    } else {
+        rect(0, tr.pescoco, '#aeb8c2');
+        if (getDeckTransitionLength(tr)) rect(tr.pescoco, getDeckTransitionLength(tr), '#aeb8c2');
+        rect(deckStart, tr.mesa, '#c6b59e');
+        segmentLabel(deckStart, tr.mesa, `Mesa ${format(tr.mesa)} m`);
+        if (tr.tipo !== 'reta') {
+            rect(deckStart + tr.mesa, axle.start - tr.mesa, '#aeb8c2');
+            rect(deckStart + axle.start, axle.length, '#c6b59e');
+            segmentLabel(deckStart + axle.start, axle.length, `Eixos ${format(axle.length)} m`);
+        }
+    }
+    const widthX = left + totalLength * scale + 20;
+    const y1 = centerY - availableWidth * scale / 2, y2 = centerY + availableWidth * scale / 2;
+    element('line', { x1: widthX, x2: widthX, y1, y2, stroke: '#fff', 'stroke-width': 2 });
+    [y1, y2].forEach(y => element('line', { x1: widthX - 6, x2: widthX + 6, y1: y, y2: y, stroke: '#fff', 'stroke-width': 2 }));
+    element('rect', { x: widthX - 4, y: centerY - 12, width: 61, height: 24, rx: 5, fill: '#0b315c', stroke: '#dce6f2' });
+    text(widthX + 26, centerY + 4, `${format(availableWidth)} m`, { fill: '#fff', 'font-weight': 'bold' });
+
+    if (tube) {
+        visibleTubes.forEach(item => {
+            element('rect', {
+                x: left + (tr.mesa - tube.tubeLengthM) / 2 * scale,
+                y: centerY + (item.xMm - item.diameterMm / 2) / 1000 * scale,
+                width: tube.tubeLengthM * scale, height: item.diameterMm / 1000 * scale,
+                fill: '#94a3b8', stroke: '#334155', 'stroke-width': 0.6, class: 'top-view-schematic'
+            });
+        });
+        const line = document.createElement('li');
+        line.textContent = tube.loaded
+            ? `${tube.loaded} tubo(s) · comprimento ${format(tube.tubeLengthM)} m${tube.mixed ? ' · diâmetros conforme os lotes' : ` · diâmetro ${format(tube.diameterMm / 1000)} m`}`
+            : 'Nenhum tubo carregado.';
+        legend.appendChild(line);
+        description.textContent = tubePositions.length > visibleTubes.length || tube.loaded > tubePositions.length
+            ? 'Vista parcial: até 1.200 tubos representados; consulte a lista de distribuição para o total.'
+            : 'Representação esquemática da primeira carreta; tubos superiores podem encobrir os inferiores.';
+    } else {
+        placements.forEach(item => {
+            const { carga, compositionIndex } = item.load;
+            const x = left + item.offset * scale;
+            const y = centerY + (item.x - item.width / 2) * scale;
+            const w = item.length * scale, h = item.width * scale;
+            const group = element('g', {});
+            const length = item.load.splitCoils ? item.length : carga.comp;
+            const width = item.load.splitCoils ? item.width : carga.larg;
+            element('title', {}, `${getCargoLabel(carga.type)}: ${format(length)} m × ${format(width)} m; ${item.layers} peça(s) na pilha`, group);
+            const cardboard = carga.type === 'caixa';
+            const covered = tr.tipo === 'sider' || tr.tipo === 'carreta_bau';
+            element('rect', {
+                x, y, width: w, height: h,
+                fill: cardboard ? '#d6a66f' : colors[compositionIndex % colors.length],
+                stroke: cardboard ? '#765338' : '#475569', 'stroke-width': 1.2,
+                class: cardboard || covered ? 'top-view-cargo-box' : 'top-view-schematic'
+            }, undefined, group);
+            if (cardboard && w > 24 && h > 18) {
+                element('line', { x1: x + w / 2, y1: y + 1, x2: x + w / 2, y2: y + h - 1, stroke: '#b88a5b', 'stroke-width': 1 }, undefined, group);
+                element('rect', { x: x + w / 2 - 3, y: y + 1, width: 6, height: Math.min(h / 4, 9), fill: '#c29b70', opacity: 0.8 }, undefined, group);
+            }
+            if (w >= 48 && h >= 26) {
+                text(x + w / 2, y + h / 2 - 2, `${format(length)} m ×`, { 'font-size': 9, 'font-weight': 'bold' });
+                text(x + w / 2, y + h / 2 + 9, `${format(width)} m`, { 'font-size': 9, 'font-weight': 'bold' });
+            } else if (w >= 16 && h >= 14) {
+                text(x + w / 2, y + h / 2 + 4, String(compositionIndex + 1), { 'font-size': 10, 'font-weight': 'bold' });
+            }
+        });
+        sequence.loads.forEach(({ carga, compositionIndex, grid }) => {
+            const line = document.createElement('li');
+            const swatch = document.createElement('span');
+            swatch.className = 'swatch';
+            swatch.style.backgroundColor = colors[compositionIndex % colors.length];
+            const label = document.createElement('span');
+            label.textContent = `${compositionIndex + 1}. ${carga.qtd} × ${getCargoLabel(carga.type)} · ${format(carga.comp)} m × ${format(carga.larg)} m${grid.camadas > 1 ? ` · até ${grid.camadas} camadas` : ''}`;
+            line.append(swatch, label);
+            legend.appendChild(line);
+        });
+        if (!sequence.loads.length) {
+            const line = document.createElement('li');
+            line.textContent = 'Nenhuma peça alocada na carroceria.';
+            legend.appendChild(line);
+        }
+        description.textContent = 'Vista do planejamento com modelos 3D e medidas. Em pilhas, as peças superiores podem encobrir as inferiores; veja a legenda.';
+    }
+    renderTopViewScene();
 }
 
 function draw2D(tr, pos, isCarreta) {
+    drawTopView(tr, pos, isCarreta);
     if (activeCargaTab === 'tubos') {
         drawTubeSide2D(ctxSide, els.sideCanvas, tr, pos, isCarreta);
         drawTubeRear2D(ctxRear, els.rearCanvas, tr, pos, isCarreta);
@@ -7589,6 +8150,7 @@ function drawSide2D(ctx, canvas, tr, pos, isCarreta) {
         ctx.fillStyle = '#fde68a';
         ctx.fillRect(startX + cabL*0.1, groundY - cabH + 0.45*scale, cabL*0.25, 0.25*scale);
         drawWheel(startX + cabL*0.55, wheelFactor);
+        if (tr.frontAxles === 2) drawWheel(startX + 0.08*scale, wheelFactor);
     } else {
         ctx.fillStyle = '#0284c7'; 
         ctx.fillRect(startX + 3*scale, groundY - (2.5*scale), 1.5*scale, 1.5*scale);
@@ -7697,6 +8259,13 @@ function drawSide2D(ctx, canvas, tr, pos, isCarreta) {
         const baseY = (!isCarreta && pos === 'eixos' ? groundY - getPranchaAxleArea(tr).height*scale :
             (isCarreta ? groundY - pH : groundY - hT)) -
             stackBaseHeight * scale;
+        if (grid.placements) {
+            grid.placements.forEach(item => {
+                const stackHeight = cH * item.layers;
+                drawCargoRect(ctx, loadFrontX - (item.offset + carga.comp) * scale, baseY - stackHeight, cL, stackHeight, carga);
+            });
+            return;
+        }
         const currentX = loadFrontX-startOffset*scale;
         
         for (let r = 0; r < grid.rows; r++) {
@@ -7757,6 +8326,14 @@ function drawRear2D(ctx, canvas, tr, pos, isCarreta) {
 
     loadSequence.loads.forEach(({ carga, grid, stackBaseHeight }) => {
         const cW = carga.larg * scale;
+        if (grid.placements) {
+            grid.placements.forEach(item => {
+                const stackHeight = carga.alt * item.layers * scale;
+                drawCargoRect(ctx, centerX + item.x * scale - cW / 2,
+                    groundY - tH - stackBaseHeight * scale - stackHeight, cW, stackHeight, carga);
+            });
+            return;
+        }
         const firstRowItems = Math.min(grid.maxCols, grid.pecasNaBase);
         const rowW_Scale = firstRowItems * cW + Math.max(0, firstRowItems - 1) * grid.gap * scale;
         const startX_row = centerX + grid.centerX * scale - rowW_Scale / 2;
@@ -8285,7 +8862,7 @@ async function refreshSavedPlans() {
     renderSavedPlans(data);
 }
 
-function capturePlanState() {
+function captureVehicleState() {
     return {
         version: 1,
         activeTab: activeCargaTab,
@@ -8338,7 +8915,26 @@ function capturePlanState() {
     };
 }
 
+function capturePlanState() {
+    const current = captureVehicleState();
+    if (planVehicles.length <= 1) return current;
+    const vehicles = planVehicles.slice();
+    vehicles[activePlanVehicle] = current;
+    return { version: 2, activeVehicle: activePlanVehicle, vehicles };
+}
+
 function validatePlanState(state) {
+    if (state?.version === 2) {
+        if (!Array.isArray(state.vehicles) || state.vehicles.length < 2 || state.vehicles.length > 100 ||
+            !Number.isInteger(state.activeVehicle) || state.activeVehicle < 0 || state.activeVehicle >= state.vehicles.length) {
+            throw new Error('Este planejamento contém veículos inválidos.');
+        }
+        state.vehicles.forEach(vehicle => {
+            if (vehicle?.version !== 1) throw new Error('Este planejamento contém veículos inválidos.');
+            validatePlanState(vehicle);
+        });
+        return;
+    }
     if (!state || state.version !== 1 || !['cargas', 'gerais', 'tubos'].includes(state.activeTab)) {
         throw new Error('Este planejamento tem um formato inválido ou incompatível.');
     }
@@ -8396,7 +8992,19 @@ function validatePlanState(state) {
 
 function restorePlanState(state) {
     validatePlanState(state);
+    if (state.version === 2) {
+        planVehicles = state.vehicles.slice();
+        activePlanVehicle = state.activeVehicle;
+        restoreVehicleState(planVehicles[activePlanVehicle]);
+    } else {
+        planVehicles = [];
+        activePlanVehicle = 0;
+        restoreVehicleState(state);
+    }
+    renderPlanVehicles();
+}
 
+function restoreVehicleState(state) {
     activeCargaTab = 'cargas';
     cargoTrailerSelectionBeforeTubes = null;
     composicaoCargas = state.cargo.items.map(item => ({
@@ -8479,6 +9087,177 @@ function restorePlanState(state) {
     renderListaCargas();
     analyzeAndDraw();
 }
+
+function renderPlanVehicles() {
+    const select = document.getElementById('plan_vehicle');
+    const states = planVehicles.length ? planVehicles.slice() : [captureVehicleState()];
+    states[activePlanVehicle] = captureVehicleState();
+    select.replaceChildren();
+    states.forEach((state, index) => {
+        const id = state.trailer[state.vehicleTab];
+        const label = bdVeiculos[id]?.nome || 'Veículo';
+        const option = document.createElement('option');
+        option.value = String(index);
+        option.textContent = `${index + 1} de ${states.length} — ${label}`;
+        select.appendChild(option);
+    });
+    select.value = String(activePlanVehicle);
+}
+
+document.getElementById('plan_vehicle').addEventListener('change', event => {
+    const index = Number(event.target.value);
+    if (!planVehicles.length || index === activePlanVehicle) return;
+    if (editingCargaIndex !== null) {
+        event.target.value = String(activePlanVehicle);
+        document.getElementById('plan_vehicle_message').textContent = 'Salve ou cancele a edição da carga antes de trocar de veículo.';
+        return;
+    }
+    planVehicles[activePlanVehicle] = captureVehicleState();
+    activePlanVehicle = index;
+    restoreVehicleState(planVehicles[index]);
+    renderPlanVehicles();
+});
+
+document.getElementById('spillover_add_vehicle').addEventListener('click', () => {
+    document.getElementById('plan_add_vehicle').click();
+});
+
+function splitVehicleCargo(items, allocations) {
+    const kept = [];
+    const moved = [];
+    let stackingChanged = false;
+    items.forEach((item, index) => {
+        const allocated = allocations[index] || 0;
+        if (allocated) {
+            const previousKept = index > 0 && (allocations[index - 1] || 0) > 0;
+            if (item.colocarSobreAnterior && !previousKept) stackingChanged = true;
+            kept.push({ ...item, qtd: allocated, colocarSobreAnterior: item.colocarSobreAnterior && previousKept });
+        }
+        if (item.qtd > allocated) {
+            const previousMoved = index > 0 && items[index - 1].qtd > (allocations[index - 1] || 0);
+            if (item.colocarSobreAnterior && !previousMoved) stackingChanged = true;
+            moved.push({ ...item, qtd: item.qtd - allocated, colocarSobreAnterior: item.colocarSobreAnterior && previousMoved });
+        }
+    });
+    return { kept, moved, stackingChanged };
+}
+
+document.getElementById('plan_add_vehicle').addEventListener('click', () => {
+    const message = document.getElementById('plan_vehicle_message');
+    if (editingCargaIndex !== null) {
+        message.textContent = 'Salve ou cancele a edição da carga antes de adicionar um veículo.';
+        return;
+    }
+    if (activeCargaTab === 'tubos') {
+        message.textContent = 'Para tubos, utilize a distribuição de carretas exibida na análise.';
+        return;
+    }
+    if (planVehicles.length >= 100) {
+        message.textContent = 'O plano aceita até 100 veículos.';
+        return;
+    }
+    const sequence = getLoadSequenceMetrics(currentTrailer, isMesaOnlyVehicle(currentTrailer));
+    const current = captureVehicleState();
+    const { kept, moved, stackingChanged } = splitVehicleCargo(current.cargo.items, sequence.allocations);
+    const next = {
+        ...current,
+        cargo: { ...current.cargo, items: moved }
+    };
+    current.cargo.items = kept;
+    if (!planVehicles.length) planVehicles = [current];
+    else planVehicles[activePlanVehicle] = current;
+    planVehicles.push(next);
+    activePlanVehicle = planVehicles.length - 1;
+    restoreVehicleState(next);
+    renderPlanVehicles();
+    message.textContent = (moved.length
+        ? 'As peças excedentes foram transferidas. Confira a distribuição e escolha o veículo desejado.'
+        : 'Veículo adicionado. Escolha o modelo e adicione as cargas.') +
+        (stackingChanged ? ' A carga de apoio ficou em outro veículo; revise o empilhamento.' : '');
+});
+
+document.getElementById('print_plan_button').addEventListener('click', async () => {
+    if (editingCargaIndex !== null) {
+        document.getElementById('plan_vehicle_message').textContent = 'Salve ou cancele a edição da carga antes de imprimir.';
+        return;
+    }
+    const printPlan = document.getElementById('print_plan');
+    const progress = document.getElementById('print_progress');
+    const shell = document.querySelector('.cockpit-shell');
+    const current = captureVehicleState();
+    const previousIndex = activePlanVehicle;
+    const states = planVehicles.length ? planVehicles.slice() : [current];
+    states[previousIndex] = current;
+    printPlan.replaceChildren();
+    shell.inert = true;
+    progress.classList.remove('hidden');
+    let restored = false;
+    try {
+        for (let index = 0; index < states.length; index++) {
+            progress.textContent = `Preparando veículo ${index + 1} de ${states.length} para impressão…`;
+            activePlanVehicle = index;
+            restoreVehicleState(states[index]);
+            await currentDrawReady;
+            renderer.render(scene, camera);
+            const section = document.createElement('section');
+            section.className = 'print-vehicle';
+            const heading = document.createElement('h1');
+            heading.textContent = `Plano de carga — veículo ${index + 1} de ${states.length}`;
+            const vehicle = document.createElement('h2');
+            vehicle.textContent = currentTrailer.nome;
+            section.append(heading, vehicle);
+            const status = document.getElementById('vehicle_model_status').textContent;
+            if (status) {
+                const warning = document.createElement('p');
+                warning.textContent = status;
+                section.appendChild(warning);
+            }
+            const mainImage = document.createElement('img');
+            mainImage.className = 'print-main-view';
+            mainImage.alt = 'Vista 3D do veículo e da carga';
+            mainImage.src = renderer.domElement.toDataURL('image/png');
+            section.appendChild(mainImage);
+            const diagrams = document.createElement('div');
+            diagrams.className = 'print-diagrams';
+            [[els.sideCanvas, 'Perfil lateral'], [els.rearCanvas, 'Corte traseiro']].forEach(([canvas, label]) => {
+                const image = document.createElement('img');
+                image.alt = label;
+                image.src = canvas.toDataURL('image/png');
+                diagrams.appendChild(image);
+            });
+            section.appendChild(diagrams);
+            section.appendChild(document.querySelector('.top-view-card').cloneNode(true));
+            const dimensions = document.createElement('p');
+            dimensions.textContent = `Altura total: ${els.resAltTotal.textContent} m · Excesso lateral: ${els.resExcLat.textContent} m · Comprimento: ${els.resCompUso.textContent} ${els.resCompTotal.textContent} · Peso: ${els.resPesoUso.textContent} · Capacidade do veículo: ${els.resPesoTotal.textContent.replace(/^de /, '')}`;
+            section.appendChild(dimensions);
+            ['alert_aet', 'cargo_analysis_summary', 'spillover_alert', 'lashing_analysis', 'tube_analysis_summary'].forEach(id => {
+                const source = document.getElementById(id);
+                if (!source.classList.contains('hidden')) section.appendChild(source.cloneNode(true));
+            });
+            printPlan.appendChild(section);
+        }
+        activePlanVehicle = previousIndex;
+        restoreVehicleState(current);
+        await currentDrawReady;
+        renderPlanVehicles();
+        restored = true;
+        window.print();
+    } catch (error) {
+        console.error('Não foi possível preparar o plano de carga para impressão.', error);
+        document.getElementById('plan_vehicle_message').textContent = `Não foi possível preparar o PDF: ${error.message}`;
+    } finally {
+        try {
+            if (!restored) {
+                activePlanVehicle = previousIndex;
+                restoreVehicleState(current);
+                renderPlanVehicles();
+            }
+        } finally {
+            shell.inert = false;
+            progress.classList.add('hidden');
+        }
+    }
+});
 
 async function initializeSupabaseCloud() {
     if (!window.supabase?.createClient) {
@@ -8730,7 +9509,8 @@ document.getElementById('plan_load').addEventListener('click', async () => {
         if (error) throw error;
         restorePlanState(data.data);
         document.getElementById('plan_name').value = data.name;
-        const migrationNotice = data.data.trailer.posicao === 'pescoco'
+        const savedVehicles = data.data.version === 2 ? data.data.vehicles : [data.data];
+        const migrationNotice = savedVehicles.some(vehicle => vehicle.trailer.posicao === 'pescoco')
             ? ' A antiga posição no pescoço foi alterada para os eixos; revise a distribuição e o transbordo.'
             : '';
         setSupabaseStatus(`Planejamento "${data.name}" carregado.${migrationNotice}`);
