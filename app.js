@@ -9094,14 +9094,17 @@ function renderPlanVehicles() {
     states[activePlanVehicle] = captureVehicleState();
     select.replaceChildren();
     states.forEach((state, index) => {
-        const id = state.trailer[state.vehicleTab];
-        const label = bdVeiculos[id]?.nome || 'Veículo';
+        const id = state.trailer.prancha || state.trailer.carreta || state.trailer.caminhao || 'prancha_reb_6_3';
+        const options = [inputs.placa_prancha, inputs.placa_carreta, inputs.placa_caminhao]
+            .flatMap(input => Array.from(input.options));
+        const label = bdVeiculos[id]?.nome || options.find(option => option.value === id)?.textContent || 'Veículo';
         const option = document.createElement('option');
         option.value = String(index);
         option.textContent = `${index + 1} de ${states.length} — ${label}`;
         select.appendChild(option);
     });
     select.value = String(activePlanVehicle);
+    document.getElementById('plan_remove_vehicle').disabled = states.length <= 1;
 }
 
 document.getElementById('plan_vehicle').addEventListener('change', event => {
@@ -9116,6 +9119,27 @@ document.getElementById('plan_vehicle').addEventListener('change', event => {
     activePlanVehicle = index;
     restoreVehicleState(planVehicles[index]);
     renderPlanVehicles();
+});
+
+document.getElementById('plan_remove_vehicle').addEventListener('click', () => {
+    const message = document.getElementById('plan_vehicle_message');
+    if (editingCargaIndex !== null) {
+        message.textContent = 'Salve ou cancele a edição da carga antes de remover um veículo.';
+        return;
+    }
+    if (planVehicles.length <= 1) return;
+    if (!window.confirm('Remover o veículo selecionado? Suas cargas e configurações também serão removidas do plano.')) return;
+
+    planVehicles.splice(activePlanVehicle, 1);
+    activePlanVehicle = Math.min(activePlanVehicle, planVehicles.length - 1);
+    const next = planVehicles[activePlanVehicle];
+    if (planVehicles.length === 1) {
+        planVehicles = [];
+        activePlanVehicle = 0;
+    }
+    restoreVehicleState(next);
+    renderPlanVehicles();
+    message.textContent = 'Veículo removido do plano.';
 });
 
 document.getElementById('spillover_add_vehicle').addEventListener('click', () => {
