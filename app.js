@@ -8461,7 +8461,7 @@ function drawTopView(tr, pos, isCarreta) {
     minSide -= 0.7;
     maxSide += 0.7;
     const viewportWidth = document.getElementById('top_view_scroll').clientWidth;
-    const frontSpace = Math.max(3.2, (tr.cabL || 4) + 0.5);
+    const frontSpace = Math.max(3.2, (tr.cabL || 5) + 0.5);
     const scale = Math.max(40, Math.min(80, (viewportWidth - 85) / Math.max(totalLength + frontSpace, 1)));
     const left = frontSpace * scale - minLength * scale;
     const top = 70;
@@ -10280,6 +10280,7 @@ document.querySelectorAll('.column-collapse').forEach(button => {
 
 document.querySelectorAll('[data-secondary]').forEach(button => {
     button.addEventListener('click', () => {
+        document.querySelector('.cockpit-visual').classList.toggle('top-view-active', button.dataset.secondary === 'top');
         document.querySelectorAll('[data-secondary]').forEach(tab => {
             const active = tab === button;
             tab.setAttribute('aria-selected', String(active));

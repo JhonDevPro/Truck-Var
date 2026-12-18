@@ -390,8 +390,8 @@ body {
     font-size: 0.6875rem;
 }
 .top-view-header h3 { font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-.top-view-scroll { overflow-x: auto; background: #aaa69b; }
-.top-view-scroll svg { display: block; max-width: none; }
+.top-view-scroll { background: #aaa69b; }
+.top-view-scroll svg { display: block; width: 100%; height: auto; max-height: 32vh; }
 .top-view-rendered .top-view-schematic { display: none; }
 .top-view-cargo-box { filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.4)); }
 .top-view-note { padding: 0.4rem 0.85rem 0; color: var(--muted); font-size: 0.6875rem; }
@@ -579,6 +579,8 @@ body.min-h-screen { padding: 0.5rem; }
 .secondary-panel.panel-card { border: 0; border-radius: 0; box-shadow: none; }
 .secondary-panel .h-2d-view { height: 100%; min-height: 0; }
 .secondary-panel .top-view-card { border: 0; border-radius: 0; box-shadow: none; }
+.top-view-active .viewport-diagrams.viewport-diagrams { height: auto; min-height: 0; }
+#secondary_panel_top:not(.secondary-inactive) { position: relative; inset: auto; overflow: visible; }
 .analysis-summary-card {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem;
     padding: 0.8rem; border: 1px solid var(--border); border-radius: 0.6rem; background: var(--surface);
@@ -621,6 +623,7 @@ body.min-h-screen { padding: 0.5rem; }
     .analysis-collapsed .cockpit-analysis .column-collapse { margin: 0; }
     .cockpit-visual.cockpit-visual { gap: 0.6rem; }
     .viewport-card { flex: 1 0 68%; min-height: 350px; }
+    .cockpit-visual.top-view-active .viewport-card { flex: 1 1 0; min-height: 220px; }
 }
 @media (min-width: 900px) and (max-width: 1450px) {
     .cockpit-shell.cockpit-shell { grid-template-columns: 300px minmax(0, 1fr) 260px; }
@@ -653,7 +656,7 @@ body.min-h-screen { padding: 0.5rem; }
     .print-diagrams { display: flex; gap: 0.3cm; }
     .print-diagrams img { width: 49%; }
     .print-vehicle .top-view-scroll { overflow: visible; }
-    .print-vehicle .top-view-scroll svg { width: 100%; }
+    .print-vehicle .top-view-scroll svg { width: 100%; max-height: none; }
     .print-vehicle .top-view-note, .print-vehicle .top-view-legend { padding: 0.1cm 0; }
     .print-vehicle button, .print-progress { display: none !important; }
     body { height: auto; overflow: visible; background: white; }
@@ -667,5 +670,5 @@ body.min-h-screen { padding: 0.5rem; }
     .viewport-diagrams { height: 220px; max-height: none; }
     .top-view-card { break-inside: avoid; }
     .top-view-scroll { overflow: visible; }
-    .top-view-scroll svg { width: 100%; height: auto; }
+    .top-view-scroll svg { width: 100%; height: auto; max-height: none; }
 }

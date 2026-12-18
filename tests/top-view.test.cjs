@@ -115,6 +115,41 @@ test('vista superior não corta cargas que ultrapassam a carroceria', () => {
     });
 });
 
+test('abrir e fechar a vista superior ajusta o espaço sem afetar as outras abas', () => {
+    const classes = new Set();
+    const visual = { classList: { toggle(name, active) { active ? classes.add(name) : classes.delete(name); } } };
+    const panels = Object.fromEntries(['side', 'rear', 'top'].map(name => [name, {
+        classList: { toggle(className, inactive) { this.inactive = inactive; } }
+    }]));
+    const tabs = ['side', 'rear', 'top'].map(name => ({
+        dataset: { secondary: name },
+        setAttribute(name, value) { this[name] = value; },
+        addEventListener(name, callback) { this.click = callback; }
+    }));
+    let redraws = 0;
+    const tabContext = vm.createContext({
+        document: {
+            querySelector: () => visual,
+            querySelectorAll: () => tabs,
+            getElementById: id => panels[id.replace('secondary_panel_', '')]
+        },
+        requestAnimationFrame: callback => callback(),
+        draw2D: () => { redraws++; },
+        currentTrailer: {}, inputs: { posicao: { value: 'mesa' } },
+        isMesaOnlyVehicle: () => true
+    });
+    vm.runInContext(section("document.querySelectorAll('[data-secondary]').forEach", 'function setMainViewDirection('), tabContext);
+    tabs[2].click();
+    assert.ok(classes.has('top-view-active'));
+    assert.equal(tabs[2]['aria-selected'], 'true');
+    assert.equal(panels.top.classList.inactive, false);
+    tabs[0].click();
+    assert.equal(classes.has('top-view-active'), false);
+    assert.equal(tabs[0]['aria-selected'], 'true');
+    assert.equal(panels.top.classList.inactive, true);
+    assert.equal(redraws, 2);
+});
+
 test('câmera superior alinha o modelo 3D às coordenadas do diagrama e restaura a cena', () => {
     const scene = { background: 'tema' };
     const grid = { visible: true };
