@@ -63,10 +63,15 @@ function setup() {
     vm.runInContext(`
         this.makeRig = angle => {
             const names = ['patola_dir', 'patola_esq', 'patola_pe_dir', 'patola_pe_esq',
-                'munck_giro', 'munck_braco', 'munck_lanca', 'munck_telescopica', 'munck_gancho'];
+                'munck_giro', 'munck_braco', 'munck_lanca', 'munck_telescopica',
+                'munck_telescopica_2', 'munck_gancho'];
             const parts = Object.fromEntries(names.map(name => [name, {
-                position: new THREE.Vector3(), rotation: {y: 0, z: 0},
-                object: { position: new THREE.Vector3(), rotation: {y: 0, z: 0} }
+                position: new THREE.Vector3(name === 'munck_telescopica_2' ? -0.62 : 0, 0, 0),
+                rotation: {y: 0, z: 0},
+                object: {
+                    position: new THREE.Vector3(name === 'munck_telescopica_2' ? -0.62 : 0, 0, 0),
+                    rotation: {y: 0, z: 0}
+                }
             }]));
             const hook = parts.munck_gancho.object;
             hook.parent = {
@@ -100,6 +105,14 @@ test('a lança intermediária é alongada sem alterar a geometria original e o b
         material.clone = makeMaterial;
         return material;
     };
+    const makeVector = (x = 0, y = 0, z = 0) => ({
+        x, y, z,
+        set(nextX, nextY, nextZ) {
+            this.x = nextX;
+            this.y = nextY;
+            this.z = nextZ;
+        }
+    });
     const makeMesh = name => {
         const geometry = {
             scales: [],
@@ -108,24 +121,46 @@ test('a lança intermediária é alongada sem alterar a geometria original e o b
             computeBoundingBox() {},
             computeBoundingSphere() {}
         };
-        return { name, isMesh: true, geometry, material: makeMaterial() };
+        const mesh = {
+            name, isMesh: true, geometry, material: makeMaterial(), children: [],
+            position: makeVector(),
+            rotation: makeVector(),
+            scale: makeVector(1, 1, 1),
+            add(child) { this.children.push(child); },
+            clone() { return makeMesh(name); }
+        };
+        return mesh;
     };
     const boom = makeMesh('munck_braco');
     const lanca = makeMesh('munck_lanca');
     const telescopica = makeMesh('munck_telescopica');
     const gancho = makeMesh('munck_gancho');
-    const root = { traverse: callback => [boom, lanca, telescopica, gancho].forEach(callback) };
+    const root = {
+        traverse(callback) {
+            const visit = child => {
+                callback(child);
+                child.children.forEach(visit);
+            };
+            [boom, lanca, telescopica, gancho].forEach(visit);
+        }
+    };
     const originalLancaGeometry = lanca.geometry;
+    const originalTelescopicGeometry = telescopica.geometry;
 
     context.prepareMunckEquipment(root);
 
     assert.notEqual(lanca.geometry, originalLancaGeometry);
     assert.deepEqual(lanca.geometry.scales, [[1.25, 1, 1]]);
-    for (const part of [boom, lanca, telescopica]) {
+    assert.notEqual(telescopica.geometry, originalTelescopicGeometry);
+    assert.deepEqual(telescopica.geometry.scales, [[1.08, 1, 1]]);
+    for (const part of [boom, lanca, telescopica, telescopica.children[0]]) {
         assert.equal(part.material.color.value, 0xffc107);
         assert.equal(part.material.vertexColors, false);
         assert.equal(part.material.needsUpdate, true);
     }
+    assert.equal(telescopica.children[0].name, 'munck_telescopica_2');
+    assert.equal(telescopica.children[0].position.x, -0.62);
+    assert.deepEqual(telescopica.children[0].geometry.scales, [[1.35, 0.76, 0.76]]);
     assert.equal(gancho.material.color.value, 0);
 });
 
@@ -138,12 +173,52 @@ test('patolas e articulações seguem os comandos e gancho desce na vertical mes
     assert.equal(rig.parts.patola_esq.object.position.z, -1);
     assert.equal(rig.parts.patola_pe_dir.object.position.y, -0.4);
     assert.equal(rig.parts.munck_telescopica.object.position.x, 1);
+    assert.equal(rig.parts.munck_telescopica_2.object.position.x, -0.62);
     assert.ok(Math.abs(rig.parts.munck_gancho.object.rotation.z + 50 * Math.PI / 180) < 1e-10);
     const worldDown = rig.parts.munck_gancho.object.position.clone().applyQuaternion({ angle: Math.PI / 2 });
     assert.ok(Math.abs(worldDown.x) < 1e-10);
     assert.ok(Math.abs(worldDown.y + 2) < 1e-10);
     context.applyMunckPose(rig, values);
     assert.ok(Math.abs(rig.parts.munck_gancho.object.position.x + 2) < 1e-10);
+});
+
+test('a extensão total abre o segundo estágio e leva o gancho até ele', () => {
+    const { context } = setup();
+    const rig = context.makeRig(0);
+    context.applyMunckPose(rig, {
+        patolas: 0, pes: 0, giro: 0, braco: 0, lanca: 0, tele: 4.5, gancho: 0
+    });
+    assert.equal(rig.parts.munck_telescopica.object.position.x, 1.8);
+    assert.equal(rig.parts.munck_telescopica_2.object.position.x, 2.08);
+    assert.equal(rig.parts.munck_gancho.object.position.x, 2.7);
+});
+
+test('o Munck não desenha o malhal frontal, mas os outros caminhões mantêm a peça', () => {
+    const bodyworkStart = source.indexOf('function drawRigidTruckBodywork() {');
+    const bodyworkEnd = source.indexOf('function drawRigidTruckFallback()', bodyworkStart);
+    assert.ok(bodyworkStart >= 0 && bodyworkEnd > bodyworkStart);
+
+    const drawBodywork = model => {
+        const boxes = [];
+        const context = vm.createContext({
+            tr: { modelo: model },
+            inputs: { tampas: { value: 'com' } },
+            S: 1, wT: 2.5, mL: 8.2, shiftZ: 1.5, deckY: 1.5,
+            endboardMat: {}, darkBlueOutline: {}, detailGray: {}, corrugatedMat: {},
+            bumperRed: {}, bumperWhite: {},
+            box: (...args) => boxes.push(args),
+            drawTrailerSideboardDetails: () => {}
+        });
+        vm.runInContext(source.slice(bodyworkStart, bodyworkEnd), context);
+        context.drawRigidTruckBodywork();
+        return boxes;
+    };
+    const isFrontMalhal = box =>
+        box[0] === 2.5 && box[1] === 2 && box[2] === 0.03 &&
+        box[4] === 0 && Math.abs(box[6] - 1.485) < 1e-9;
+
+    assert.equal(drawBodywork('munck').some(isFrontMalhal), false);
+    assert.equal(drawBodywork('truck').some(isFrontMalhal), true);
 });
 
 test('só prende peça próxima e sem amarração; ela acompanha o gancho até ser solta', () => {

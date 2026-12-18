@@ -1714,6 +1714,7 @@ function prepareRigidVehicleGeometry(mesh, cfg) {
 }
 
 const MUNCK_ARM_PART_NAMES = new Set(['munck_braco', 'munck_lanca', 'munck_telescopica']);
+const MUNCK_TELESCOPIC_STAGE_TRAVEL = Object.freeze({ first: 1.8, second: 2.7 });
 
 function prepareMunckEquipment(root) {
     const paintMaterial = material => {
@@ -1729,6 +1730,9 @@ function prepareMunckEquipment(root) {
         painted.needsUpdate = true;
         return painted;
     };
+    const paintMaterials = material => Array.isArray(material)
+        ? material.map(paintMaterial)
+        : paintMaterial(material);
 
     root.traverse(child => {
         if (!child.isMesh || !MUNCK_ARM_PART_NAMES.has(child.name)) return;
@@ -1738,9 +1742,26 @@ function prepareMunckEquipment(root) {
             child.geometry.computeBoundingBox();
             child.geometry.computeBoundingSphere();
         }
-        child.material = Array.isArray(child.material)
-            ? child.material.map(paintMaterial)
-            : paintMaterial(child.material);
+        if (child.name === 'munck_telescopica') {
+            const secondStageGeometry = child.geometry.clone();
+            child.geometry = child.geometry.clone();
+            child.geometry.scale(1.08, 1, 1);
+            child.geometry.computeBoundingBox();
+            child.geometry.computeBoundingSphere();
+
+            const secondStage = child.clone(false);
+            secondStage.name = 'munck_telescopica_2';
+            secondStage.position.set(-0.62, 0, 0);
+            secondStage.rotation.set(0, 0, 0);
+            secondStage.scale.set(1, 1, 1);
+            secondStage.geometry = secondStageGeometry;
+            secondStage.geometry.scale(1.35, 0.76, 0.76);
+            secondStage.geometry.computeBoundingBox();
+            secondStage.geometry.computeBoundingSphere();
+            secondStage.material = paintMaterials(child.material);
+            child.add(secondStage);
+        }
+        child.material = paintMaterials(child.material);
     });
 }
 
@@ -2027,7 +2048,8 @@ let munckAttached = null;
 
 function createMunckRig(vehicle) {
     const names = ['patola_dir', 'patola_esq', 'patola_pe_dir', 'patola_pe_esq',
-        'munck_giro', 'munck_braco', 'munck_lanca', 'munck_telescopica', 'munck_gancho'];
+        'munck_giro', 'munck_braco', 'munck_lanca', 'munck_telescopica',
+        'munck_telescopica_2', 'munck_gancho'];
     const parts = Object.fromEntries(names.map(name => {
         const object = vehicle.getObjectByName(name);
         if (!object) throw new Error(`O modelo Munck não contém a peça ${name}.`);
@@ -2051,13 +2073,17 @@ function applyMunckPose(rig, values) {
     p.munck_giro.object.rotation.y = p.munck_giro.rotation.y + radians(values.giro);
     p.munck_braco.object.rotation.z = p.munck_braco.rotation.z + radians(values.braco);
     p.munck_lanca.object.rotation.z = p.munck_lanca.rotation.z + radians(values.lanca);
-    p.munck_telescopica.object.position.x = p.munck_telescopica.position.x + values.tele;
+    const firstStageExtension = Math.min(values.tele, MUNCK_TELESCOPIC_STAGE_TRAVEL.first);
+    const secondStageExtension = Math.max(0, values.tele - firstStageExtension);
+    p.munck_telescopica.object.position.x = p.munck_telescopica.position.x + firstStageExtension;
+    p.munck_telescopica_2.object.position.x = p.munck_telescopica_2.position.x + secondStageExtension;
     const hook = p.munck_gancho.object;
     hook.rotation.z = p.munck_gancho.rotation.z - radians(values.braco + values.lanca);
     hook.parent.updateWorldMatrix(true, false);
     const down = new THREE.Vector3(0, -values.gancho, 0)
         .applyQuaternion(hook.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
     hook.position.copy(p.munck_gancho.position).add(down);
+    hook.position.x += secondStageExtension;
     const cablePositions = rig.cable.geometry.attributes.position;
     cablePositions.setXYZ(0, p.munck_gancho.position.x, p.munck_gancho.position.y, p.munck_gancho.position.z);
     cablePositions.setXYZ(1, hook.position.x, hook.position.y, hook.position.z);
@@ -5571,26 +5597,23 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
         const deckCenterZ = -mL/2 + shiftZ;
         const malhalHeight = tampH * 2.5;
         
-        // Malhal (frente) mais alto, tampa traseira e, opcionalmente, as laterais.
-        // Painel principal branco do malhal frontal
-        box(wT, malhalHeight, tampT, endboardMat, 0, deckY + malhalHeight/2, shiftZ - tampT/2);
-        
-        // Contorno azul escuro ao redor do malhal frontal
-        const outlineThickness = 0.04*S;
-        // Contorno superior
-        box(wT + outlineThickness*2, outlineThickness, tampT*2, darkBlueOutline, 0, deckY + malhalHeight + outlineThickness/2, shiftZ - tampT);
-        // Contornos laterais
-        [-1,1].forEach(side => {
-            box(outlineThickness, malhalHeight, tampT*2, darkBlueOutline, side*(wT/2 + outlineThickness/2), deckY + malhalHeight/2, shiftZ - tampT);
-        });
-        // Contorno inferior
-        box(wT + outlineThickness*2, outlineThickness, tampT*2, darkBlueOutline, 0, deckY + outlineThickness/2, shiftZ - tampT);
-        
-        // Detalhes (linhas horizontais) para dar profundidade
-        const lineCount = 5;
-        for (let i = 1; i < lineCount; i++) {
-            const lineY = deckY + (malhalHeight * i / lineCount);
-            box(wT - outlineThickness*2, 0.015*S, tampT*1.5, detailGray, 0, lineY, shiftZ - tampT/2);
+        // Deixa livre a área de giro do Munck atrás da cabine.
+        if (tr.modelo !== 'munck') {
+            // Malhal frontal mais alto.
+            box(wT, malhalHeight, tampT, endboardMat, 0, deckY + malhalHeight/2, shiftZ - tampT/2);
+
+            const outlineThickness = 0.04*S;
+            box(wT + outlineThickness*2, outlineThickness, tampT*2, darkBlueOutline, 0, deckY + malhalHeight + outlineThickness/2, shiftZ - tampT);
+            [-1,1].forEach(side => {
+                box(outlineThickness, malhalHeight, tampT*2, darkBlueOutline, side*(wT/2 + outlineThickness/2), deckY + malhalHeight/2, shiftZ - tampT);
+            });
+            box(wT + outlineThickness*2, outlineThickness, tampT*2, darkBlueOutline, 0, deckY + outlineThickness/2, shiftZ - tampT);
+
+            const lineCount = 5;
+            for (let i = 1; i < lineCount; i++) {
+                const lineY = deckY + (malhalHeight * i / lineCount);
+                box(wT - outlineThickness*2, 0.015*S, tampT*1.5, detailGray, 0, lineY, shiftZ - tampT/2);
+            }
         }
         
         box(wT, tampH, tampT, endboardMat, 0, deckY + tampH/2, -mL + shiftZ + tampT/2);
