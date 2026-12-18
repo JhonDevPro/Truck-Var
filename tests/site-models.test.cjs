@@ -25,6 +25,7 @@ test('publicação web inclui modelos compactados e originais; shell Android nã
         const vehicles = [
             ['bitruck_carroceria_8-6.glb', 'bitruck.glb.bin'],
             ['caminhao_munck.glb', 'munck.glb.bin'],
+            ['guindaste_sany_stc1100t6.glb', 'guindaste-sany.glb.bin'],
             ['Truck (2).glb', 'truck.glb.bin'], ['Toco (2).glb', 'toco.glb.bin'],
             ['F350-chevrolet.glb', 'vuc-chevrolet.glb.bin'], ['F350-honda_acty.glb', 'vuc-honda.glb.bin'],
             ['F350-mercedes-benz.glb', 'vuc-mercedes.glb.bin'], ['volkswagen_saveiro.glb', 'volkswagen-saveiro.glb.bin'],

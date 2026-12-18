@@ -7,7 +7,7 @@ body { font-family: 'Inter', sans-serif; background-color: #f8fafc; overflow-x: 
 #three-container { cursor: grab; }
 #three-container:active { cursor: grabbing; }
 
-#fleet_yard, #transport_animation {
+#fleet_yard, #transport_animation, #crane_operation {
     width: 100vw;
     max-width: none;
     height: 100vh;
@@ -18,7 +18,7 @@ body { font-family: 'Inter', sans-serif; background-color: #f8fafc; overflow-x: 
     border: 0;
     background: #eef2f6;
 }
-#fleet_yard::backdrop, #transport_animation::backdrop { background: rgb(15 23 42 / 0.6); }
+#fleet_yard::backdrop, #transport_animation::backdrop, #crane_operation::backdrop { background: rgb(15 23 42 / 0.6); }
 .fleet-yard-layout { display: flex; flex-direction: column; height: 100%; }
 .fleet-yard-header {
     display: flex;
@@ -58,6 +58,22 @@ body { font-family: 'Inter', sans-serif; background-color: #f8fafc; overflow-x: 
     font-weight: 600;
 }
 #fleet_yard_status:empty, #transport_animation_status:empty { display: none; }
+.crane-operation-content { display: flex; flex: 1; min-height: 0; }
+.crane-operation-controls { width: 260px; flex: 0 0 260px; overflow-y: auto; padding: 1rem; background: white; font-size: 0.8rem; }
+.crane-operation-controls label { display: block; margin-bottom: 0.7rem; font-weight: 600; }
+.crane-operation-controls input, .crane-operation-controls select { display: block; width: 100%; }
+.crane-operation-controls select, .crane-operation-controls button { border: 1px solid #94a3b8; border-radius: 0.375rem; padding: 0.4rem; }
+.crane-operation-controls button { width: 100%; margin-bottom: 0.5rem; background: #f8fafc; font-weight: 600; }
+.crane-operation-controls button:disabled { opacity: 0.5; }
+#crane_message { margin-top: 0.5rem; }
+#crane_operation_scene { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; }
+#crane_operation_scene canvas { display: block; }
+#crane_operation_status { position: absolute; top: 0.75rem; left: 0.75rem; padding: 0.5rem; background: white; color: #991b1b; border-radius: 0.375rem; font-size: 0.8rem; }
+#crane_operation_status:empty { display: none; }
+@media (max-width: 600px) {
+    .crane-operation-content { flex-direction: column-reverse; }
+    .crane-operation-controls { width: 100%; flex: 0 0 auto; max-height: 45%; }
+}
 
 .panel-card {
     background-color: white;
@@ -453,6 +469,9 @@ body {
 [data-theme="dark"] #three-container { background: #131b2b; }
 [data-theme="dark"] .fleet-yard-header,
 [data-theme="dark"] .fleet-yard-actions button { background: #111827; border-color: #334155; color: #f8fafc; }
+[data-theme="dark"] .crane-operation-controls,
+[data-theme="dark"] .crane-operation-controls button,
+[data-theme="dark"] .crane-operation-controls select { background: #111827; border-color: #334155; color: #f8fafc; }
 [data-theme="dark"] .fleet-yard-header p { color: #a4b5cb; }
 [data-theme="dark"] #fleet_yard_status,
 [data-theme="dark"] #transport_animation_status { background: #1e293b; color: #fecdd3; }
@@ -501,6 +520,124 @@ body {
     .cockpit-shell { align-content: start; grid-auto-rows: max-content; }
     .cockpit-config > .cockpit-scroll, .cockpit-analysis > .cockpit-scroll { overflow: visible; }
     .cockpit-footer { position: sticky; bottom: 0; z-index: 5; }
+}
+
+/* Main workspace */
+body.min-h-screen { padding: 0.5rem; }
+.cockpit-shell.cockpit-shell {
+    max-width: none;
+    gap: 0.6rem;
+    grid-template-rows: 48px minmax(0, 1fr);
+}
+.cockpit-topbar { padding: 0 0.75rem; }
+.topbar-content { display: flex; align-items: center; gap: 0.6rem; height: 100%; }
+.brand-name { color: var(--text); font-size: 1.05rem; letter-spacing: -0.02em; }
+.theme-toggle { order: 1; margin-left: auto; padding: 0.4rem 0.6rem; }
+.cloud-menu { order: 2; position: relative; }
+.cloud-menu > summary {
+    cursor: pointer; list-style: none; border: 1px solid var(--border);
+    border-radius: 0.5rem; padding: 0.45rem 0.8rem; color: var(--text);
+    font-size: 0.8rem; font-weight: 700;
+}
+.cloud-menu > summary::-webkit-details-marker { display: none; }
+.cloud-panel {
+    position: absolute; z-index: 30; right: 0; top: calc(100% + 0.5rem);
+    width: min(22rem, 90vw); padding: 1rem; border: 1px solid var(--border);
+    border-radius: 0.75rem; background: var(--surface); box-shadow: 0 12px 30px rgb(15 23 42 / 0.18);
+}
+.cloud-panel form:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 0.75rem; }
+.cloud-panel form p { grid-column: auto; }
+#account_actions { order: 3; }
+.step-title { color: var(--text); font-size: 0.95rem; font-weight: 750; }
+.load-tabs-help, .viewport-help { color: var(--muted); font-size: 0.72rem; line-height: 1.35; }
+.cockpit-config label { font-size: 0.75rem; text-transform: none; letter-spacing: normal; }
+.cockpit-config .cockpit-scroll { scrollbar-gutter: stable; }
+.column-collapse {
+    margin-left: auto; flex: none; width: 1.8rem; height: 1.8rem;
+    border: 1px solid var(--border); border-radius: 0.4rem; color: var(--text);
+    background: var(--surface); font-size: 1.15rem; line-height: 1;
+}
+.viewport-title { font-size: 0.85rem; font-weight: 700; color: var(--text); }
+.viewport-header { padding: 0.45rem 0.7rem; }
+.viewport-header button { padding: 0.3rem 0.5rem; font-size: 0.68rem; }
+.view-controls { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.35rem 0.65rem; border-bottom: 1px solid var(--border); }
+.view-controls button, .secondary-tabs button {
+    border: 1px solid var(--border); border-radius: 0.4rem; background: var(--surface);
+    color: var(--text); padding: 0.3rem 0.55rem; font-size: 0.72rem; font-weight: 600;
+}
+.view-controls button:hover, .secondary-tabs button:hover { border-color: var(--accent); }
+.viewport-card:fullscreen { background: var(--surface); padding: 0.5rem; }
+.viewport-card:fullscreen #three-container { height: 100%; }
+.viewport-card > div:last-child { min-height: 0; }
+.grid-badge { text-transform: none; letter-spacing: normal; }
+.secondary-views { flex: none; overflow: hidden; }
+.secondary-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.5rem; }
+.secondary-tabs button[aria-selected="true"] { background: #2563eb; border-color: #2563eb; color: white; }
+.viewport-diagrams.viewport-diagrams { position: relative; display: block; height: 190px; min-height: 190px; max-height: none; }
+.secondary-panel { position: absolute; inset: 0; overflow-y: auto; }
+.secondary-panel.secondary-inactive { visibility: hidden; pointer-events: none; }
+.secondary-panel.panel-card { border: 0; border-radius: 0; box-shadow: none; }
+.secondary-panel .h-2d-view { height: 100%; min-height: 0; }
+.secondary-panel .top-view-card { border: 0; border-radius: 0; box-shadow: none; }
+.analysis-summary-card {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem;
+    padding: 0.8rem; border: 1px solid var(--border); border-radius: 0.6rem; background: var(--surface);
+}
+#cargo_analysis_summary, .analysis-usage { grid-column: 1 / -1; }
+#cargo_analysis_summary.hidden { display: none; }
+.summary-title { margin-bottom: 0.5rem; color: var(--text); font-size: 0.85rem; font-weight: 700; }
+#cargo_analysis_summary dt { color: var(--muted); font-size: 0.72rem; }
+#cargo_analysis_summary dd { color: var(--text); font-size: 1.05rem; font-weight: 750; }
+.summary-length { margin-top: 0.5rem; color: var(--muted); font-size: 0.72rem; }
+.analysis-summary-card .analysis-metric, .analysis-summary-card .analysis-usage {
+    padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+.analysis-summary-card .analysis-metric > div > div:first-child,
+.analysis-summary-card .analysis-metric > div:first-child,
+.analysis-summary-card .analysis-usage > div:first-child {
+    color: var(--muted); font-size: 0.7rem; text-transform: none; letter-spacing: normal;
+}
+.analysis-summary-card .analysis-metric .text-3xl,
+.analysis-summary-card .analysis-metric .text-2xl { color: var(--text); font-size: 1.2rem; }
+.analysis-empty .analysis-metric, .analysis-empty .analysis-usage,
+.analysis-empty #cargo_analysis_summary dl, .analysis-empty #cargo_summary_items,
+.analysis-empty .summary-length { display: none; }
+#btn_reset { border-color: var(--border); color: var(--muted); }
+@media (min-width: 900px) {
+    .cockpit-shell.cockpit-shell { grid-template-columns: 320px minmax(0, 1fr) 300px; }
+    .cockpit-shell .cockpit-topbar { grid-column: 1 / -1; }
+    .cockpit-shell .cockpit-config, .cockpit-shell .cockpit-visual,
+    .cockpit-shell .cockpit-analysis { grid-column: auto; }
+    .cockpit-shell.config-collapsed { grid-template-columns: 44px minmax(0, 1fr) 300px; }
+    .cockpit-shell.analysis-collapsed { grid-template-columns: 320px minmax(0, 1fr) 44px; }
+    .cockpit-shell.config-collapsed.analysis-collapsed { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+    .config-collapsed .cockpit-config > :not(.panel-header),
+    .analysis-collapsed .cockpit-analysis > :not(.panel-header),
+    .config-collapsed .cockpit-config .panel-header > :not(.column-collapse),
+    .analysis-collapsed .cockpit-analysis .panel-header > :not(.column-collapse) { display: none; }
+    .config-collapsed .cockpit-config .panel-header,
+    .analysis-collapsed .cockpit-analysis .panel-header { padding: 0.4rem; justify-content: center; }
+    .config-collapsed .cockpit-config .column-collapse,
+    .analysis-collapsed .cockpit-analysis .column-collapse { margin: 0; }
+    .cockpit-visual.cockpit-visual { gap: 0.6rem; }
+    .viewport-card { flex: 1 0 68%; min-height: 350px; }
+}
+@media (min-width: 900px) and (max-width: 1450px) {
+    .cockpit-shell.cockpit-shell { grid-template-columns: 300px minmax(0, 1fr) 260px; }
+    .cockpit-shell.config-collapsed { grid-template-columns: 44px minmax(0, 1fr) 260px; }
+    .cockpit-shell.analysis-collapsed { grid-template-columns: 300px minmax(0, 1fr) 44px; }
+    .cockpit-shell.config-collapsed.analysis-collapsed { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+    .viewport-diagrams.viewport-diagrams { height: 155px; min-height: 155px; }
+}
+@media (max-width: 899px) {
+    body { height: auto; overflow: auto; }
+    .cockpit-shell.cockpit-shell { height: auto; display: flex; flex-direction: column; }
+    .cockpit-topbar { min-height: 48px; }
+    .cockpit-config.cockpit-config, .cockpit-analysis.cockpit-analysis { max-height: 60vh; }
+    .cockpit-visual.cockpit-visual { height: auto; overflow: visible; }
+    .viewport-card { min-height: 420px; }
+    #three-container { min-height: 340px; }
+    .column-collapse { display: none; }
 }
 @media print {
     .cockpit-shell { display: none !important; }

@@ -28,9 +28,9 @@ A tabela aplica Row Level Security (RLS): cada conta só pode consultar, alterar
 
 ## Interface e tema
 
-Use **Escuro/Claro** na barra superior para alternar o tema; a preferência fica salva neste navegador. Em telas a partir de 600 pixels de largura, incluindo tablets, o cockpit mantém a visualização 3D visível e oferece rolagem independente nas colunas de configuração e análise. Em telas menores, o conteúdo é organizado em uma coluna com rolagem.
+Use **Escuro/Claro** na barra superior para alternar o tema; a preferência fica salva neste navegador. **Entrar** abre os controles da conta. Em telas largas, as colunas de configuração e análise têm rolagem independente e podem ser recolhidas; em telas menores, o conteúdo é organizado em uma coluna.
 
-As câmeras das vistas 3D permanecem acima do chão durante a órbita e o deslocamento.
+Na vista 3D, use **Expandir**, **Resetar vista**, **Frente**, **Lateral** e **Topo** para ajustar a apresentação. As vistas de perfil, corte traseiro e superior ficam em abas abaixo dela. As câmeras permanecem acima do chão durante a órbita e o deslocamento.
 
 O seletor **Motorista** inicia com **Motorista Jhon**, disponível nos caminhões e nos cavalinhos que já exibiam motoristas, com os cotovelos levemente flexionados em direção ao volante. Os modelos **Cavalinho atual** e **Tractor Cab Burnout 3** continuam sem motorista na visualização. Os dois motoristas anteriores e a opção sem motorista continuam disponíveis; planejamentos salvos mantêm a seleção registrada.
 
@@ -40,9 +40,11 @@ O Bitruck usa carroceria de 8,6 m, piso de cálculo de 8,8 m (incluindo 0,2 m de
 
 O caminhão Munck usa a mesma área de carga do Truck (8,2 m no cálculo, incluindo a folga) e capacidade de transporte informada de 10 t. Em **Comandos do Munck**, ajuste patolas, giro, braços, extensão e gancho; aproxime o gancho do topo de uma peça sem amarração para prendê-la e movimentá-la. Soltar altera somente a visualização; alterações na carga ou no veículo restauram as posições do planejamento. A simulação não verifica capacidade de içamento, tabela de carga, estabilidade, colisões ou amarração; confirme essas condições no equipamento real com profissional habilitado.
 
+Em **Simular Operação**, o guindaste fica ao lado do veículo e as peças alocadas começam no chão. Selecione uma peça e use **Iniciar operação automática** para acompanhar a chegada dos veículos, a abertura das patolas e o içamento até a posição planejada. A animação pode ser interrompida para continuar manualmente; se a peça permanecer presa, solte-a antes de reiniciar. Quando o alcance calculado não for suficiente, use os comandos manuais ou escolha outra peça. Também é possível operar manualmente os controles de patolas, giro, lança e gancho: centralize o gancho entre 1 e 5 m acima da peça para prendê-la com quatro cintas ilustrativas, movimentá-la e soltá-la sobre o veículo. A cena não altera o planejamento e, por enquanto, não aceita a aba Tubos. As cintas ligam o gancho aos cantos superiores aproximados da peça, sem representar pontos reais de içamento. Não há simulação física nem verificação de capacidade, tabela de carga, estabilidade, colisões, amarração ou apoio; uma peça solta permanece onde foi deixada. A operação real deve ser planejada e validada por profissional habilitado.
+
 ## Planejamento de cargas e tubos
 
-A **Vista superior da carga**, abaixo dos diagramas 2D, mostra os modelos vistos de cima, as posições calculadas para as peças alocadas, suas medidas orientadas e uma legenda. Arraste a barra horizontal quando a carroceria não couber na tela. Em pilhas, a projeção mais alta pode encobrir peças inferiores, que continuam listadas na legenda; cargas de transbordo não aparecem na carroceria. A vista representa o planejamento, não a movimentação visual temporária do Munck.
+A aba **Vista superior** mostra os modelos vistos de cima, as posições calculadas para as peças alocadas, suas medidas orientadas e uma legenda. Arraste a barra horizontal quando a carroceria não couber na tela. Em pilhas, a projeção mais alta pode encobrir peças inferiores, que continuam listadas na legenda; cargas de transbordo não aparecem na carroceria. A vista representa o planejamento, não a movimentação visual temporária do Munck.
 
 Caixas e paletes de medidas diferentes podem ser organizados lado a lado, respeitando a orientação escolhida, as folgas e os módulos do veículo. O arranjo é aproximado e não necessariamente encontra todas as combinações possíveis. Por enquanto, a distribuição mista lado a lado é aplicada quando todas as cargas alocadas são caixas ou paletes sem posicionamento especial ou sobre outra carga; nos demais casos, permanecem as regras anteriores de organização, inclusive locks e cargas concentradas. Confira o espaço e a estabilidade no veículo real.
 

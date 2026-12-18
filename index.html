@@ -38,8 +38,12 @@
     <div class="cockpit-shell max-w-[1800px] mx-auto grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
         <section class="cockpit-topbar xl:col-span-12 panel-card px-4 py-2" aria-labelledby="cloud_title">
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <h2 id="cloud_title" class="shrink-0 text-xs font-bold text-slate-800">Conta na nuvem</h2>
+            <div class="topbar-content">
+                <strong class="brand-name">Truck-Var</strong>
+                <details id="cloud_menu" class="cloud-menu">
+                <summary>Entrar</summary>
+                <div class="cloud-panel">
+                <h2 id="cloud_title" class="text-sm font-bold text-slate-800">Conta na nuvem</h2>
                 <p id="supabase_status" class="sr-only" role="status" aria-live="polite">Conectando ao Supabase…</p>
 
                 <form id="auth_form" class="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-[minmax(8rem,1fr)_minmax(8rem,1fr)_auto_auto_auto]">
@@ -60,6 +64,8 @@
                     <input id="recovery_password_confirmation" type="password" autocomplete="new-password" minlength="8" required placeholder="Confirme a nova senha" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm">
                     <button id="recovery_submit" type="submit" class="rounded-md bg-blue-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-800">Salvar nova senha</button>
                 </form>
+                </div>
+                </details>
 
                 <button id="theme_toggle" type="button" class="theme-toggle" aria-pressed="false" aria-label="Ativar tema escuro">
                     <svg class="theme-icon-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></svg>
@@ -96,18 +102,23 @@
         <div class="cockpit-config xl:col-span-3 panel-card h-full">
             <div class="panel-header">
                 <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"></path></svg>
-                <h2 class="panel-title">Frota e Carga Especial</h2>
+                <h2 class="panel-title">Configurar</h2>
+                <button type="button" class="column-collapse" data-column="config" aria-label="Recolher configuração" aria-expanded="true">‹</button>
             </div>
             
             <div class="cockpit-scroll p-5 space-y-4 overflow-y-auto">
 
-                <div class="rounded-md border border-blue-200 bg-blue-50 p-3">
+                <h3 class="step-title">1. Veículo</h3>
+                <details class="vehicle-accordion">
+                    <summary>Veículos no plano</summary>
+                    <div class="vehicle-accordion-content">
                     <label for="plan_vehicle" class="block text-xs font-bold text-blue-900">Veículos no plano</label>
                     <select id="plan_vehicle" class="mt-1 w-full rounded-md border border-blue-300 bg-white p-2 text-sm"></select>
                     <button id="plan_add_vehicle" type="button" class="mt-2 w-full rounded-md bg-blue-700 px-3 py-2 text-xs font-bold text-white">Adicionar veículo ao plano</button>
                     <button id="plan_remove_vehicle" type="button" class="mt-2 w-full rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-700 disabled:cursor-not-allowed disabled:opacity-50" disabled>Remover veículo selecionado</button>
                     <p id="plan_vehicle_message" class="mt-2 text-xs text-blue-900" role="status" aria-live="polite"></p>
-                </div>
+                    </div>
+                </details>
                 <div>
                     <div class="vehicle-tabs" role="tablist" aria-label="Tipo de veículo">
                         <button id="tab_cavalinho" type="button" role="tab" aria-selected="false" aria-controls="panel_cavalinho" data-vehicle-tab="cavalinho" class="vehicle-tab">Cavalinho</button>
@@ -242,7 +253,9 @@
                     </div>
                 </details>
 
-                <div class="grid grid-cols-2 gap-3 pt-2 pb-3 border-b border-slate-200">
+                <details class="vehicle-accordion">
+                <summary>Posição e tampas</summary>
+                <div class="vehicle-accordion-content grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Posição Base</label>
                         <select id="input_posicao" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -259,12 +272,15 @@
                         </select>
                     </div>
                 </div>
+                </details>
 
+                <h3 class="step-title">2. Carga</h3>
                 <div class="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1" role="tablist" aria-label="Tipo de carga">
                     <button id="tab_cargas" type="button" role="tab" aria-selected="true" aria-controls="panel_cargas" class="load-tab load-tab-active">Cargas</button>
                     <button id="tab_gerais" type="button" role="tab" aria-selected="false" aria-controls="panel_gerais" class="load-tab">Cargas Gerais</button>
                     <button id="tab_tubos" type="button" role="tab" aria-selected="false" aria-controls="panel_tubos" class="load-tab">Tubos</button>
                 </div>
+                <p class="load-tabs-help">Cargas: tipos comuns e medidas editáveis. Cargas Gerais: modelos 3D selecionáveis.</p>
 
                 <div id="panel_cargas" role="tabpanel" aria-labelledby="tab_cargas" class="space-y-4">
                 <!-- NOVA ÁREA DE COMPOSIÇÃO DE CARGA -->
@@ -305,6 +321,14 @@
                             </div>
                         </div>
                         <div class="col-span-2">
+                            <label class="block text-[10px] font-semibold text-slate-600 mb-1">Quantidade de Peças (Agrupadas)</label>
+                            <input type="number" id="input_carga_qtd" value="1" min="1" step="1" class="w-full rounded-md border border-indigo-500 bg-indigo-50 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 font-bold text-indigo-900">
+                        </div>
+                    </div>
+                    <details class="vehicle-accordion mt-2">
+                        <summary>Opções avançadas</summary>
+                        <div class="vehicle-accordion-content space-y-2">
+                        <div>
                             <label for="input_carga_rotacao" class="block text-[10px] font-semibold text-slate-600 mb-1">Orientação da carga</label>
                             <select id="input_carga_rotacao" class="w-full rounded-md border border-indigo-300 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                 <option value="0">Original (0°)</option>
@@ -312,12 +336,6 @@
                                 <option value="180">Inverter frente e trás (180°)</option>
                                 <option value="270">Virar 90° para a esquerda</option>
                             </select>
-                        </div>
-                        
-                        <!-- ADICIONADO: Input de Quantidade -->
-                        <div class="col-span-2">
-                            <label class="block text-[10px] font-semibold text-slate-600 mb-1">Quantidade de Peças (Agrupadas)</label>
-                            <input type="number" id="input_carga_qtd" value="1" min="1" step="1" class="w-full rounded-md border border-indigo-500 bg-indigo-50 px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-600 font-bold text-indigo-900">
                         </div>
                         <div class="col-span-2">
                             <label for="input_carga_camadas" class="block text-[10px] font-semibold text-slate-600 mb-1">Camadas (Empilhamento)</label>
@@ -327,7 +345,8 @@
                             <input type="checkbox" id="input_empilhar_anterior" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                             Colocar sobre a carga anterior
                         </label>
-                    </div>
+                        </div>
+                    </details>
 
                     <button id="btn_cancelar_edicao" type="button" class="hidden w-full mt-2 bg-white border border-slate-300 text-slate-600 hover:bg-slate-50 font-semibold py-2 px-4 rounded-md text-sm transition-colors">
                         Cancelar edição
@@ -349,10 +368,15 @@
                             <div><label for="general_cargo_height" class="block text-xs font-semibold text-slate-600">Altura (m)</label><input id="general_cargo_height" type="text" inputmode="decimal" placeholder="Ex.: 1,50" required class="tube-input"></div>
                             <div><label for="general_cargo_weight" class="block text-xs font-semibold text-slate-600">Peso unitário</label><div class="flex gap-1"><input id="general_cargo_weight" type="number" min="0" step="any" required class="tube-input min-w-0"><select id="general_cargo_weight_unit" aria-label="Unidade de peso da carga geral" class="rounded-md border border-indigo-300 bg-white px-2 py-1 text-sm"><option value="kg">kg</option><option value="t">t</option></select></div></div>
                             <div><label for="general_cargo_quantity" class="block text-xs font-semibold text-slate-600">Quantidade</label><input id="general_cargo_quantity" type="number" min="1" step="1" value="1" required class="tube-input"></div>
+                        </div>
+                        <details class="vehicle-accordion mt-2">
+                            <summary>Opções avançadas</summary>
+                            <div class="vehicle-accordion-content space-y-2">
                             <div><label for="general_cargo_layers" class="block text-xs font-semibold text-slate-600">Camadas</label><input id="general_cargo_layers" type="number" min="1" step="1" value="1" required class="tube-input"></div>
                             <div class="col-span-2"><label for="general_cargo_rotation" class="block text-xs font-semibold text-slate-600">Orientação da carga</label><select id="general_cargo_rotation" class="tube-input"><option value="0">Original (0°)</option><option value="90">Virar 90° para a direita</option><option value="180">Inverter frente e trás (180°)</option><option value="270">Virar 90° para a esquerda</option></select></div>
                             <label for="general_cargo_stack" class="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700"><input id="general_cargo_stack" type="checkbox"> Colocar sobre a carga anterior</label>
-                        </div>
+                            </div>
+                        </details>
                         <button id="general_cargo_cancel" type="button" class="hidden w-full mt-2 bg-white border border-slate-300 text-slate-600 py-2 px-4 rounded-md text-sm">Cancelar edição</button>
                     </form>
                 </div>
@@ -508,12 +532,20 @@
             <!-- Bloco 3D -->
             <div class="viewport-card panel-card flex-grow">
                 <div class="viewport-header p-2 border-b border-slate-100 flex justify-between items-center bg-slate-50 rounded-t-xl">
-                    <h3 id="view_3d_title" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider ml-2">Vista 3D (Arraste e Role)</h3>
+                    <div><h3 id="view_3d_title" class="viewport-title">Vista 3D</h3><p class="viewport-help">Arraste para girar • Role para aproximar</p></div>
                     <div class="flex flex-wrap items-center justify-end gap-2">
                         <span class="px-2 py-1 bg-blue-100 text-blue-800 text-[10px] font-bold rounded" id="tag_tipo_prancha">Veículo</span>
                         <button id="open_fleet_yard" type="button" class="rounded bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800">Comparar Frota (3D)</button>
                         <button id="open_transport_animation" type="button" class="rounded bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800">Animar Transporte</button>
+                        <button id="open_crane_operation" type="button" class="rounded bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800">Simular Operação</button>
                     </div>
+                </div>
+                <div class="view-controls" aria-label="Controles da vista 3D">
+                    <button id="view_fullscreen" type="button">Expandir</button>
+                    <button id="view_reset" type="button">Resetar vista</button>
+                    <button type="button" data-view="front">Frente</button>
+                    <button type="button" data-view="side">Lateral</button>
+                    <button type="button" data-view="top">Topo</button>
                 </div>
                 <div class="p-0 flex flex-col flex-grow relative">
                     <div id="three-container" class="w-full bg-[#eef2f6] rounded-b-lg relative h-3d-view overflow-hidden">
@@ -521,16 +553,22 @@
                         <div id="vehicle_model_status" role="status" class="hidden absolute top-3 left-3 right-3 z-10 pointer-events-none rounded-md bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-slate-600 shadow-sm"></div>
                         <div id="cargo_model_status" role="status" aria-live="polite" class="hidden absolute top-12 left-3 right-3 z-10 pointer-events-none rounded-md bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-red-700 shadow-sm"></div>
                         <div class="grid-badge absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full shadow-sm text-[10px] font-bold text-slate-500 border border-slate-200">
-                            GRADE &bull; 1 CÉLULA = 1 M
+                            Grade: 1 célula = 1 m
                         </div>
                     </div>
                 </div>
             </div>
 
             <!-- Bloco Vistas 2D -->
-            <div class="viewport-diagrams grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="secondary-views panel-card">
+            <div class="secondary-tabs" role="tablist" aria-label="Vistas secundárias">
+                <button type="button" role="tab" id="secondary_side" aria-selected="true" aria-controls="secondary_panel_side" data-secondary="side">Perfil lateral</button>
+                <button type="button" role="tab" id="secondary_rear" aria-selected="false" aria-controls="secondary_panel_rear" data-secondary="rear">Corte traseiro</button>
+                <button type="button" role="tab" id="secondary_top" aria-selected="false" aria-controls="secondary_panel_top" data-secondary="top">Vista superior</button>
+            </div>
+            <div class="viewport-diagrams">
                 <!-- Lateral -->
-                <div class="panel-card">
+                <div id="secondary_panel_side" role="tabpanel" aria-labelledby="secondary_side" class="secondary-panel panel-card">
                     <div class="p-2 border-b border-slate-100 bg-slate-50 rounded-t-xl text-center">
                         <h3 id="view_side_title" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Perfil Lateral</h3>
                     </div>
@@ -539,7 +577,7 @@
                     </div>
                 </div>
                 <!-- Frontal / Traseira -->
-                <div class="panel-card">
+                <div id="secondary_panel_rear" role="tabpanel" aria-labelledby="secondary_rear" class="secondary-panel panel-card secondary-inactive">
                     <div class="p-2 border-b border-slate-100 bg-slate-50 rounded-t-xl text-center">
                         <h3 id="view_rear_title" class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Corte Traseiro (Largura)</h3>
                     </div>
@@ -547,7 +585,7 @@
                         <canvas id="rearCanvas" class="w-full h-full block"></canvas>
                     </div>
                 </div>
-            </div>
+            <div id="secondary_panel_top" role="tabpanel" aria-labelledby="secondary_top" class="secondary-panel secondary-inactive">
             <section class="panel-card top-view-card" aria-labelledby="view_top_title">
                 <div class="top-view-header">
                     <h3 id="view_top_title">Vista superior da carga</h3>
@@ -559,6 +597,9 @@
                 <p id="top_view_description" class="top-view-note">Representação esquemática do planejamento. Em empilhamentos, as peças mais altas ficam sobre as inferiores.</p>
                 <ul id="top_view_legend" class="top-view-legend" aria-label="Resumo das peças na vista superior"></ul>
             </section>
+            </div>
+            </div>
+            </div>
 
         </div>
 
@@ -567,6 +608,7 @@
             <div class="panel-header bg-slate-800 border-none">
                 <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
                 <h2 class="panel-title text-white">Análise da Operação</h2>
+                <button type="button" class="column-collapse" data-column="analysis" aria-label="Recolher análise" aria-expanded="true">›</button>
             </div>
             
             <div class="cockpit-scroll analysis-content p-5 flex flex-col gap-4 flex-grow bg-slate-50 rounded-b-xl">
@@ -580,17 +622,6 @@
                     <p class="text-xs mt-2 font-medium" id="desc_aet"></p>
                 </div>
 
-                <section id="cargo_analysis_summary" class="rounded-md border border-slate-200 bg-white p-3 shadow-sm">
-                    <h3 class="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">Resumo da carga</h3>
-                    <dl class="grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
-                        <div><dt class="text-slate-500">Peças totais</dt><dd id="cargo_summary_units" class="font-bold text-slate-800">0</dd></div>
-                        <div><dt class="text-slate-500">Tipos de carga</dt><dd id="cargo_summary_types" class="font-bold text-slate-800">0</dd></div>
-                        <div><dt class="text-slate-500">Peso total</dt><dd id="cargo_summary_weight" class="font-bold text-slate-800">0 t</dd></div>
-                        <div><dt class="text-slate-500">Comprimento ocupado</dt><dd id="cargo_summary_length" class="font-bold text-slate-800">0 m</dd></div>
-                    </dl>
-                    <ul id="cargo_summary_items" class="mt-3 space-y-2 text-[10px]"></ul>
-                    <p id="cargo_summary_empty" class="mt-2 text-[10px] italic text-slate-500">Nenhuma carga adicionada.</p>
-                </section>
                 <div id="spillover_alert" class="hidden rounded-md border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900" role="status" aria-live="polite"></div>
                 <button id="spillover_add_vehicle" type="button" class="hidden rounded-md bg-amber-700 px-3 py-2 text-xs font-bold text-white">Adicionar veículo para as peças excedentes</button>
                 <section id="lashing_analysis" class="hidden rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950" aria-live="polite"></section>
@@ -615,18 +646,29 @@
                     <p id="tube_share_status" class="text-xs" role="status"></p>
                 </section>
 
+                <div class="analysis-summary-card">
+                <section id="cargo_analysis_summary">
+                    <h3 class="summary-title">Resumo da carga</h3>
+                    <dl class="grid grid-cols-2 gap-x-3 gap-y-2">
+                        <div><dt>Peças / tipos</dt><dd><span id="cargo_summary_units">0</span> / <span id="cargo_summary_types">0</span></dd></div>
+                        <div><dt>Peso total</dt><dd id="cargo_summary_weight">0 t</dd></div>
+                    </dl>
+                    <p class="summary-length">Comprimento ocupado: <span id="cargo_summary_length">0 m</span></p>
+                    <ul id="cargo_summary_items" class="mt-3 space-y-2 text-[10px]"></ul>
+                    <p id="cargo_summary_empty" class="mt-2 text-sm text-slate-500">Adicione uma carga para ver a análise.</p>
+                </section>
                 <!-- Altura Total -->
-                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm">
+                <div class="analysis-metric bg-white border border-slate-200 rounded-md p-3 shadow-sm">
                     <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Altura Total Máxima (Solo ao Topo)</div>
-                    <div class="text-3xl font-black text-slate-800"><span id="res_altura_total">0</span><span class="text-sm font-medium text-slate-500 ml-1">m</span></div>
+                    <div class="text-3xl font-black text-slate-800"><span id="res_altura_total">0</span> <span class="text-sm font-medium text-slate-500">m</span></div>
                     <div class="text-[10px] mt-1 font-semibold" id="aviso_altura"></div>
                 </div>
 
                 <!-- Excesso Lateral -->
-                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm flex justify-between items-center">
+                <div class="analysis-metric bg-white border border-slate-200 rounded-md p-3 shadow-sm flex justify-between items-center">
                     <div>
                         <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Excesso Lateral Máx (CADA LADO)</div>
-                        <div class="text-2xl font-black text-slate-800"><span id="res_excesso_lat">0</span><span class="text-sm font-medium text-slate-500 ml-1">m</span></div>
+                        <div class="text-2xl font-black text-slate-800"><span id="res_excesso_lat">0</span> <span class="text-sm font-medium text-slate-500">m</span></div>
                     </div>
                     <div class="p-2 rounded-full bg-slate-100" id="icon_excesso_lat">
                         <svg class="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
@@ -634,7 +676,7 @@
                 </div>
 
                 <!-- Compatibilidade de Comprimento -->
-                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm">
+                <div class="analysis-usage bg-white border border-slate-200 rounded-md p-3 shadow-sm">
                     <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Espaço de Carga Utilizado</div>
                     <div class="w-full bg-slate-100 h-4 rounded-full mt-2 overflow-hidden relative">
                         <div id="bar_comprimento" class="h-full bg-blue-500 transition-all duration-500" style="width: 0%;"></div>
@@ -646,7 +688,7 @@
                 </div>
 
                 <!-- Compatibilidade de Peso -->
-                <div class="bg-white border border-slate-200 rounded-md p-3 shadow-sm">
+                <div class="analysis-usage bg-white border border-slate-200 rounded-md p-3 shadow-sm">
                     <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Capacidade de Carga (Peso Somado)</div>
                     <div class="w-full bg-slate-100 h-4 rounded-full mt-2 overflow-hidden relative">
                         <div id="bar_peso" class="h-full bg-emerald-500 transition-all duration-500" style="width: 0%;"></div>
@@ -654,6 +696,7 @@
                     <div class="flex justify-between mt-1">
                         <span class="text-[10px] font-bold text-slate-500" id="res_peso_uso">0t total</span>
                         <span class="text-[10px] font-bold text-slate-400" id="res_peso_total">de 0t</span>
+                    </div>
                     </div>
                 </div>
                 
@@ -700,6 +743,37 @@
             </header>
             <div id="transport_animation_scene">
                 <p id="transport_animation_status" role="status" aria-live="polite"></p>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="crane_operation" aria-labelledby="crane_operation_title">
+        <div class="fleet-yard-layout">
+            <header class="fleet-yard-header">
+                <div>
+                    <h2 id="crane_operation_title">Operação com Guindaste</h2>
+                    <p>Simulação ilustrativa: não verifica capacidade, estabilidade ou colisões.</p>
+                </div>
+                <div class="fleet-yard-actions">
+                    <button id="close_crane_operation" type="button">Fechar</button>
+                </div>
+            </header>
+            <div class="crane-operation-content">
+                <div class="crane-operation-controls">
+                    <label>Patolas <input id="crane_patolas" type="range" min="0" max="4.4" step="0.01" value="0"></label>
+                    <label>Descer patolas <input id="crane_pes" type="range" min="0" max="0.55" step="0.01" value="0"></label>
+                    <label>Giro <input id="crane_giro" type="range" min="-180" max="180" step="1" value="0"></label>
+                    <label>Elevação da lança <input id="crane_elevacao" type="range" min="0" max="78" step="1" value="0"></label>
+                    <label>Extensão da lança <input id="crane_tele" type="range" min="0" max="40" step="0.1" value="0"></label>
+                    <label>Descer gancho <input id="crane_gancho" type="range" min="0" max="30" step="0.1" value="0"></label>
+                    <label>Peça <select id="crane_cargo"></select></label>
+                    <button id="crane_auto" type="button" disabled>Iniciar operação automática</button>
+                    <button id="crane_attach" type="button" disabled>Prender ao gancho</button>
+                    <button id="crane_release" type="button" disabled>Soltar peça</button>
+                    <p id="crane_message" role="status">Centralize o gancho entre 1 e 5 m acima do topo da peça.</p>
+                </div>
+                <div id="crane_operation_scene">
+                    <p id="crane_operation_status" role="status" aria-live="polite"></p>
+                </div>
             </div>
         </div>
     </dialog>

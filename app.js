@@ -1071,6 +1071,8 @@ const ctxSide = els.sideCanvas.getContext('2d');
 const ctxRear = els.rearCanvas.getContext('2d');
 
 let scene, camera, renderer, controls, trailerGroup, loadGroup, sceneGrid;
+let mainCameraInitialized = false;
+let mainCameraInteracting = false;
 let topViewRenderer, topViewCamera, topViewLayout;
 let currentDrawReady = Promise.resolve();
 let currentTrailer = bdVeiculos["carreta_padrao"];
@@ -3564,7 +3566,7 @@ function renderListaCargas() {
         title.textContent = `${carga.qtd}x ${typeLabel}`;
         const details = document.createElement('span');
         details.className = 'text-slate-500';
-        details.textContent = `${formatDimensionDisplay(carga.comp)}m x ${formatDimensionDisplay(carga.larg)}m x ${formatDimensionDisplay(carga.alt)}m \u2022 ${getCargoRotation(carga)}° \u2022 ${carga.camadas || 1} camada(s)${carga.colocarSobreAnterior ? ' \u2022 sobre a anterior' : ''} \u2022 ${weightForInput(carga.peso, weightUnit)} ${weightUnit}/unid`;
+        details.textContent = `${formatDimensionDisplay(carga.comp)} m x ${formatDimensionDisplay(carga.larg)} m x ${formatDimensionDisplay(carga.alt)} m \u2022 ${getCargoRotation(carga)}° \u2022 ${carga.camadas || 1} camada(s)${carga.colocarSobreAnterior ? ' \u2022 sobre a anterior' : ''} \u2022 ${weightForInput(carga.peso, weightUnit)} ${weightUnit}/unid`;
         editButton.append(title, details);
         editButton.addEventListener('click', () => editarCarga(index));
 
@@ -3767,9 +3769,9 @@ function updateTrailerInfo() {
         tubeInputs.width.value = Math.round((currentTrailer.w_util || currentTrailer.w) * 1000);
         tubeInputs.length.value = getTubeLengthForTrailer(currentTrailer).toFixed(2);
         tubeInputs.trailerCapacity.value = Number.isFinite(currentTrailer.cap) ? currentTrailer.cap.toFixed(1) : '';
-        infos.largura.value = currentTrailer.w.toFixed(2);
-        infos.altura.value = currentTrailer.h.toFixed(2);
-        infos.mesa.value = currentTrailer.bitrem ? `2 × ${currentTrailer.bitrem.moduleLength.toFixed(2)}` : currentTrailer.mesa.toFixed(2);
+        infos.largura.value = currentTrailer.w.toFixed(2).replace('.', ',');
+        infos.altura.value = currentTrailer.h.toFixed(2).replace('.', ',');
+        infos.mesa.value = currentTrailer.bitrem ? `2 × ${currentTrailer.bitrem.moduleLength.toFixed(2).replace('.', ',')}` : currentTrailer.mesa.toFixed(2).replace('.', ',');
         infos.areaCargaTotal.value = isMesaOnlyVehicle(currentTrailer)
             ? (currentTrailer.areaCargaTotal === undefined ? "-" : currentTrailer.areaCargaTotal.toFixed(2))
             : (currentTrailer.mesa + (currentTrailer.tipo === 'reta' ? 0 : getPranchaAxleArea(currentTrailer).length)).toFixed(2);
@@ -3777,6 +3779,8 @@ function updateTrailerInfo() {
             ? "-"
             : currentTrailer.compTotal.toFixed(2);
         
+        infos.areaCargaTotal.value = infos.areaCargaTotal.value.replace('.', ',');
+        infos.compTotal.value = infos.compTotal.value.replace('.', ',');
         const isCarreta = isMesaOnlyVehicle(currentTrailer);
         if (isCarreta) {
             infos.pescoco.value = "-";
@@ -3788,7 +3792,7 @@ function updateTrailerInfo() {
                 inputs.tampas.disabled = false;
             }
         } else {
-            infos.pescoco.value = currentTrailer.pescoco.toFixed(2);
+            infos.pescoco.value = currentTrailer.pescoco.toFixed(2).replace('.', ',');
             inputs.posicao.disabled = false;
             inputs.tampas.disabled = true;
         }
@@ -3864,6 +3868,8 @@ function initThreeJS() {
     controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
+    controls.addEventListener('start', () => { mainCameraInteracting = true; });
+    controls.addEventListener('end', () => { mainCameraInteracting = false; });
     limitOrbitToGround(controls, camera);
 
     addVehicleSceneLights(scene);
@@ -3905,6 +3911,7 @@ const FLEET_YARD_MODELS = [
     ['caminhao_truck', 'Caminhão Truck'],
     ['caminhao_bitruck', 'Caminhão Bitruck'],
     ['caminhao_munck', 'Caminhão Munck'],
+    ['guindaste', 'Guindaste'],
     ['carreta_padrao', 'Carreta Padrão'],
     ['prancha_reb_7_0', 'Prancha Rebaixada (mesa de 7 m)'],
     ['bitrem_7', 'Bitrem 7 Eixos'],
@@ -4047,20 +4054,27 @@ async function openFleetYard() {
         yardScene.add(grid);
 
         const results = await Promise.allSettled(FLEET_YARD_MODELS.map(async ([id, name]) => {
-            const tr = bdVeiculos[id];
             const model = new THREE.Group();
             const root = new THREE.Group();
             const context = { group: model, wheels: [], textures: yard.textures, isActive: () => yard.active };
             root.add(model);
             yardScene.add(root);
             try {
-                await draw3D(tr, 'mesa', isMesaOnlyVehicle(tr), context);
+                if (id === 'guindaste') {
+                    const crane = (await loadCraneModel()).clone(true);
+                    crane.traverse(node => { node.userData.sharedResource = true; });
+                    crane.rotation.y = Math.PI / 2;
+                    model.add(crane);
+                } else {
+                    const tr = bdVeiculos[id];
+                    await draw3D(tr, 'mesa', isMesaOnlyVehicle(tr), context);
+                }
             } catch (error) {
                 root.visible = false;
                 throw error;
             }
             if (!yard.active) return null;
-            model.scale.setScalar(1 / 3);
+            model.scale.setScalar(id === 'guindaste' ? 1 : 1 / 3);
             model.updateMatrixWorld(true);
             const bounds = new THREE.Box3().setFromObject(model);
             if (bounds.isEmpty()) {
@@ -4607,6 +4621,560 @@ transportDialog.addEventListener('close', () => {
     if (!transportDialog.open && transportAnimation) closeTransportAnimation();
 });
 
+const craneDialog = document.getElementById('crane_operation');
+const craneContainer = document.getElementById('crane_operation_scene');
+const craneStatus = document.getElementById('crane_operation_status');
+const craneMessage = document.getElementById('crane_message');
+const craneCargoSelect = document.getElementById('crane_cargo');
+const craneAuto = document.getElementById('crane_auto');
+const craneAttach = document.getElementById('crane_attach');
+const craneRelease = document.getElementById('crane_release');
+const craneInputs = Object.fromEntries(
+    ['patolas', 'pes', 'giro', 'elevacao', 'tele', 'gancho']
+        .map(name => [name, document.getElementById(`crane_${name}`)])
+);
+const CRANE_OUTRIGGERS = ['dianteira_dir', 'dianteira_esq', 'traseira_dir', 'traseira_esq'];
+let craneOperation = null;
+let craneModelPromise = null;
+
+function loadCraneModel() {
+    if (!craneModelPromise) {
+        craneModelPromise = loadCompressedGlb(
+            './modelos/guindaste-sany.glb.bin',
+            './caminhões/guindaste_sany_stc1100t6.glb'
+        ).then(model => {
+            const materials = new Map();
+            model.traverse(node => {
+                if (!node.isMesh) return;
+                const brighten = original => {
+                    if (!materials.has(original)) {
+                        const material = original.clone();
+                        if ('metalness' in material) material.metalness = Math.min(material.metalness, 0.2);
+                        material.needsUpdate = true;
+                        materials.set(original, material);
+                    }
+                    return materials.get(original);
+                };
+                node.material = Array.isArray(node.material)
+                    ? node.material.map(brighten)
+                    : brighten(node.material);
+            });
+            CRANE_OUTRIGGERS.forEach(side => {
+                const inner = model.getObjectByName(`patola_${side}_estagio2`);
+                if (!inner?.geometry) throw new Error(`O modelo do guindaste não contém a patola ${side}.`);
+                inner.geometry.computeBoundingBox();
+                const bounds = inner.geometry.boundingBox;
+                const sign = side.endsWith('_dir') ? 1 : -1;
+                const bridge = new THREE.Mesh(
+                    new THREE.BoxGeometry(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, 0.26),
+                    inner.material
+                );
+                bridge.position.set(
+                    (bounds.min.x + bounds.max.x) / 2,
+                    (bounds.min.y + bounds.max.y) / 2,
+                    sign > 0 ? bounds.min.z - 0.10 : bounds.max.z + 0.10
+                );
+                inner.add(bridge);
+            });
+            return model;
+        });
+        craneModelPromise.catch(() => { craneModelPromise = null; });
+    }
+    return craneModelPromise;
+}
+
+function createCraneRig(model) {
+    const names = [
+        ...CRANE_OUTRIGGERS.flatMap(side => [
+            `patola_${side}`, `patola_${side}_estagio2`, `patola_pe_${side}`
+        ]),
+        'guindaste_giro', ...Array.from({ length: 6 }, (_, index) => `lanca_secao_${index + 1}`),
+        'guindaste_cabo', 'guindaste_moitao'
+    ];
+    return Object.fromEntries(names.map(name => {
+        const object = model.getObjectByName(name);
+        if (!object) throw new Error(`O modelo do guindaste não contém a peça ${name}.`);
+        return [name, {
+            object, position: object.position.clone(),
+            rotation: object.rotation.clone(), scale: object.scale.clone()
+        }];
+    }));
+}
+
+function applyCranePose(parts, values) {
+    CRANE_OUTRIGGERS.forEach(side => {
+        const sign = side.endsWith('_dir') ? 1 : -1;
+        const outer = parts[`patola_${side}`];
+        const inner = parts[`patola_${side}_estagio2`];
+        const foot = parts[`patola_pe_${side}`];
+        outer.object.position.z = outer.position.z + sign * values.patolas * 0.45;
+        inner.object.position.z = inner.position.z + sign * values.patolas * 0.55;
+        foot.object.position.y = foot.position.y - values.pes;
+    });
+    const angle = THREE.MathUtils.degToRad(values.elevacao);
+    parts.guindaste_giro.object.rotation.y = parts.guindaste_giro.rotation.y +
+        THREE.MathUtils.degToRad(values.giro);
+    parts.lanca_secao_1.object.rotation.z = parts.lanca_secao_1.rotation.z + angle;
+    for (let index = 2; index <= 6; index++) {
+        const section = parts[`lanca_secao_${index}`];
+        section.object.position.x = section.position.x + values.tele / 5;
+    }
+    const hook = parts.guindaste_moitao;
+    hook.object.rotation.z = hook.rotation.z - angle;
+    hook.object.parent.updateWorldMatrix(true, false);
+    const down = new THREE.Vector3(0, -values.gancho, 0)
+        .applyQuaternion(hook.object.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    hook.object.position.copy(hook.position).add(down);
+    const cable = parts.guindaste_cabo;
+    cable.object.rotation.z = cable.rotation.z - angle;
+    cable.object.scale.y = cable.scale.y * (1.15 + values.gancho);
+}
+
+function craneHookPoint(parts) {
+    const bounds = new THREE.Box3().setFromObject(parts.guindaste_moitao.object);
+    if (bounds.isEmpty()) throw new Error('Não foi possível localizar o gancho do guindaste.');
+    const point = bounds.getCenter(new THREE.Vector3());
+    point.y = bounds.min.y;
+    return point;
+}
+
+function craneCargoTop(object) {
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (bounds.isEmpty()) throw new Error('Não foi possível localizar a peça selecionada.');
+    const point = bounds.getCenter(new THREE.Vector3());
+    point.y = bounds.max.y;
+    return point;
+}
+
+function updateCraneSlings(operation, hook) {
+    const bounds = new THREE.Box3().setFromObject(operation.attached.object);
+    if (bounds.isEmpty()) throw new Error('Não foi possível localizar a peça presa.');
+    const corners = [
+        [bounds.min.x, bounds.min.z], [bounds.min.x, bounds.max.z],
+        [bounds.max.x, bounds.min.z], [bounds.max.x, bounds.max.z]
+    ];
+    const vertical = new THREE.Vector3(0, 1, 0);
+    operation.sling.children.forEach((strap, index) => {
+        const [x, z] = corners[index];
+        const corner = new THREE.Vector3(x, bounds.max.y, z);
+        const direction = hook.clone().sub(corner);
+        const length = direction.length();
+        strap.position.copy(corner).add(hook).multiplyScalar(0.5);
+        strap.scale.set(1, length, 1);
+        if (length > 1e-9) strap.quaternion.setFromUnitVectors(vertical, direction.divideScalar(length));
+    });
+}
+
+function updateCraneOperation(values = null) {
+    const operation = craneOperation;
+    if (!operation?.parts) return;
+    if (!values) {
+        values = Object.fromEntries(Object.entries(craneInputs).map(([name, input]) => [name, Number(input.value)]));
+    }
+    applyCranePose(operation.parts, values);
+    operation.scene.updateMatrixWorld(true);
+    if (operation.attached) {
+        const point = craneHookPoint(operation.parts).add(operation.attached.offset);
+        operation.attached.object.position.copy(operation.attached.object.parent.worldToLocal(point));
+        operation.scene.updateMatrixWorld(true);
+        updateCraneSlings(operation, craneHookPoint(operation.parts));
+    }
+}
+
+Object.values(craneInputs).forEach(input => input.addEventListener('input', () => updateCraneOperation()));
+function attachCraneCargo(operation, cargo) {
+    const hook = craneHookPoint(operation.parts);
+    const top = craneCargoTop(cargo.object);
+    const horizontalDistance = Math.hypot(hook.x - top.x, hook.z - top.z);
+    const slingHeight = hook.y - top.y;
+    if (horizontalDistance > 1.5 || slingHeight < 1 || slingHeight > 5) {
+        craneMessage.textContent = 'Centralize o gancho entre 1 e 5 m acima do topo da peça para prender as cintas.';
+        return false;
+    }
+    const position = cargo.object.getWorldPosition(new THREE.Vector3());
+    operation.attached = { object: cargo.object, offset: position.sub(hook) };
+    operation.sling.visible = true;
+    craneCargoSelect.disabled = true;
+    craneAttach.disabled = true;
+    craneRelease.disabled = false;
+    craneAuto.disabled = !operation.auto;
+    craneMessage.textContent = 'Peça presa pelas quatro cintas. Movimente o guindaste e solte-a sobre o veículo.';
+    updateCraneSlings(operation, hook);
+    return true;
+}
+craneAttach.addEventListener('click', () => {
+    const operation = craneOperation;
+    const cargo = operation?.cargo[Number(craneCargoSelect.value)];
+    if (!operation?.parts || !cargo) {
+        craneMessage.textContent = 'Selecione uma peça e aguarde o carregamento do guindaste.';
+        return;
+    }
+    attachCraneCargo(operation, cargo);
+});
+function releaseCraneCargo(operation) {
+    if (!operation?.attached) return;
+    operation.attached = null;
+    operation.sling.visible = false;
+    craneCargoSelect.disabled = false;
+    craneAttach.disabled = false;
+    craneRelease.disabled = true;
+    craneAuto.disabled = false;
+    craneMessage.textContent = 'Peça solta na simulação; o planejamento não foi alterado.';
+}
+craneRelease.addEventListener('click', () => releaseCraneCargo(craneOperation));
+
+function solveCraneHorizontal(base, extension, target, maxExtension) {
+    const a = extension.x * extension.x + extension.z * extension.z;
+    const b = 2 * (base.x * extension.x + base.z * extension.z);
+    const c = base.x * base.x + base.z * base.z - target.x * target.x - target.z * target.z;
+    const discriminant = b * b - 4 * a * c;
+    if (a < 1e-12 || discriminant < 0) return null;
+    const roots = [(-b - Math.sqrt(discriminant)) / (2 * a), (-b + Math.sqrt(discriminant)) / (2 * a)]
+        .filter(value => value >= 0 && value <= maxExtension)
+        .sort((left, right) => left - right);
+    if (!roots.length) return null;
+    const tele = roots[0];
+    const angle = Math.atan2(base.x + extension.x * tele, base.z + extension.z * tele) -
+        Math.atan2(target.x, target.z);
+    const giro = THREE.MathUtils.radToDeg(Math.atan2(Math.sin(angle), Math.cos(angle)));
+    return { tele, giro };
+}
+
+function findCraneReach(operation, target, elevation) {
+    const sample = (giro, tele) => {
+        applyCranePose(operation.parts, { patolas: 0, pes: 0, giro, elevacao: elevation, tele, gancho: 0 });
+        operation.scene.updateMatrixWorld(true);
+        return craneHookPoint(operation.parts);
+    };
+    const first = sample(0, 0);
+    const pivot = operation.parts.guindaste_giro.object.getWorldPosition(new THREE.Vector3());
+    const extension = sample(0, 1).sub(first);
+    const reach = solveCraneHorizontal(first.clone().sub(pivot), extension, target.clone().sub(pivot), 40);
+    if (!reach) return null;
+    for (let iteration = 0; iteration < 4; iteration++) {
+        const point = sample(reach.giro, reach.tele);
+        const dx = target.x - point.x;
+        const dz = target.z - point.z;
+        if (Math.hypot(dx, dz) < 0.01) break;
+        const turn = sample(reach.giro + 0.1, reach.tele).sub(point).multiplyScalar(10);
+        const extend = sample(reach.giro, reach.tele + 0.1).sub(point).multiplyScalar(10);
+        const determinant = turn.x * extend.z - turn.z * extend.x;
+        if (Math.abs(determinant) < 1e-8) return null;
+        reach.giro += (dx * extend.z - dz * extend.x) / determinant;
+        reach.tele += (turn.x * dz - turn.z * dx) / determinant;
+        reach.giro = ((reach.giro + 180) % 360 + 360) % 360 - 180;
+        if (reach.tele < 0 || reach.tele > 40) return null;
+    }
+    const point = sample(reach.giro, reach.tele);
+    return Math.hypot(target.x - point.x, target.z - point.z) < 0.1 ? { ...reach, point } : null;
+}
+
+function planCraneAuto(operation, cargo) {
+    operation.scene.updateMatrixWorld(true);
+    const position = cargo.object.getWorldPosition(new THREE.Vector3());
+    const groundBounds = new THREE.Box3().setFromObject(cargo.object)
+        .translate(cargo.groundPosition.clone().sub(position));
+    if (groundBounds.isEmpty()) throw new Error('Não foi possível localizar a peça selecionada.');
+    const pickup = groundBounds.getCenter(new THREE.Vector3());
+    pickup.y = groundBounds.max.y + 2;
+    const destinationOffset = cargo.plannedPosition.clone().sub(cargo.groundPosition);
+    const travelHeight = Math.max(
+        pickup.y, pickup.y + destinationOffset.y,
+        operation.vehicleBounds.max.y + 0.5 + pickup.y - groundBounds.min.y
+    );
+    try {
+        for (const elevation of [60, 55, 65, 50, 70, 45, 75, 40, 35, 30, 25, 20]) {
+            const from = findCraneReach(operation, pickup, elevation);
+            if (!from) continue;
+            const pickupHook = new THREE.Vector3(from.point.x, pickup.y, from.point.z);
+            const destination = pickupHook.clone().add(destinationOffset);
+            const to = findCraneReach(operation, destination, elevation);
+            if (!to) continue;
+            const lowerFrom = from.point.y - pickup.y;
+            const lowerTo = to.point.y - destination.y;
+            const liftFrom = from.point.y - travelHeight;
+            const liftTo = to.point.y - travelHeight;
+            if ([lowerFrom, lowerTo, liftFrom, liftTo].some(value => value < 0 || value > 30)) continue;
+            return { elevation, from, to, lowerFrom, lowerTo, liftFrom, liftTo };
+        }
+    } finally {
+        updateCraneOperation();
+    }
+    throw new Error('A peça selecionada está fora do alcance da animação automática. Use os comandos manuais ou escolha outra peça.');
+}
+
+function setCraneAutoControls(operation, running) {
+    Object.values(craneInputs).forEach(input => { input.disabled = running; });
+    craneCargoSelect.disabled = running || !!operation.attached;
+    craneAttach.disabled = running || !!operation.attached;
+    craneRelease.disabled = running || !operation.attached;
+    craneAuto.disabled = !running && !!operation.attached;
+    craneAuto.textContent = running ? 'Parar operação automática' : 'Iniciar operação automática';
+}
+
+function applyCraneAutoFrame(operation, state) {
+    operation.vehicle.position.z = operation.vehicleStart.z - 75 * (1 - state.arrival);
+    operation.crane.position.z = operation.craneStart.z - 25 * (1 - state.arrival);
+    operation.vehicleWheels.forEach(wheel => applyTransportWheelRotation(wheel, 25 * state.arrival));
+    Object.keys(craneInputs).forEach(name => { craneInputs[name].value = String(state[name]); });
+    updateCraneOperation(state);
+}
+
+function stopCraneAuto(operation, message) {
+    operation.auto = null;
+    operation.vehicle.position.copy(operation.vehicleStart);
+    operation.crane.position.copy(operation.craneStart);
+    updateCraneOperation();
+    setCraneAutoControls(operation, false);
+    craneMessage.textContent = message;
+}
+
+function updateCraneAuto(operation, now) {
+    const auto = operation.auto;
+    const elapsed = now - auto.startedAt;
+    while (auto.next < auto.frames.length && elapsed >= auto.frames[auto.next].time) {
+        const frame = auto.frames[auto.next++];
+        applyCraneAutoFrame(operation, frame.state);
+        if (frame.action === 'arrived') {
+            const bounds = getTransportBounds(operation.crane).union(getTransportBounds(operation.vehicle));
+            operation.cargo.forEach(item => bounds.union(new THREE.Box3().setFromObject(item.object)));
+            [auto.plan.from.point, auto.plan.to.point].forEach(point => {
+                bounds.expandByPoint(point.clone().add(new THREE.Vector3(0, 4, 0)));
+            });
+            frameFleetYard(operation, bounds);
+        } else if (frame.action === 'attach') {
+            if (!attachCraneCargo(operation, auto.cargo)) {
+                stopCraneAuto(operation, 'Não foi possível prender a peça automaticamente. Continue pelos comandos manuais.');
+                return;
+            }
+            setCraneAutoControls(operation, true);
+        } else if (frame.action === 'release') {
+            releaseCraneCargo(operation);
+            stopCraneAuto(operation, 'Operação automática concluída. A peça foi colocada na posição planejada; a simulação não altera o plano.');
+            return;
+        }
+    }
+    const previous = auto.frames[auto.next - 1];
+    const next = auto.frames[auto.next];
+    if (!next) return;
+    const progress = Math.max(0, Math.min(1, (elapsed - previous.time) / (next.time - previous.time)));
+    const eased = progress * progress * (3 - 2 * progress);
+    const state = {};
+    Object.keys(previous.state).forEach(key => {
+        state[key] = THREE.MathUtils.lerp(previous.state[key], next.state[key], eased);
+    });
+    craneMessage.textContent = next.message;
+    applyCraneAutoFrame(operation, state);
+}
+
+craneAuto.addEventListener('click', () => {
+    const operation = craneOperation;
+    if (!operation?.parts) return;
+    if (operation.auto) {
+        stopCraneAuto(operation, 'Operação automática interrompida. Continue pelos comandos manuais.');
+        return;
+    }
+    const cargo = operation.cargo[Number(craneCargoSelect.value)];
+    if (!cargo || operation.attached) {
+        craneMessage.textContent = 'Selecione uma peça solta antes de iniciar a operação automática.';
+        return;
+    }
+    try {
+        const plan = planCraneAuto(operation, cargo);
+        cargo.object.position.copy(cargo.object.parent.worldToLocal(cargo.groundPosition.clone()));
+        const zero = { arrival: 0, patolas: 0, pes: 0, giro: 0, elevacao: 0, tele: 0, gancho: 0 };
+        const frames = [{ time: 0, state: zero }];
+        const add = (duration, changes, message, action) => {
+            const previous = frames[frames.length - 1];
+            frames.push({ time: previous.time + duration, state: { ...previous.state, ...changes }, message, action });
+        };
+        add(5000, { arrival: 1 }, 'Veículo e guindaste chegam à área de operação.', 'arrived');
+        add(3500, { patolas: 4.4 }, 'Abrindo as patolas.');
+        add(2000, { pes: 0.55 }, 'Descendo as patolas.');
+        add(3000, { elevacao: plan.elevation }, 'Elevando a lança.');
+        add(5000, { giro: plan.from.giro, tele: plan.from.tele }, 'Posicionando a lança sobre a peça.');
+        add(3000, { gancho: plan.lowerFrom }, 'Descendo o gancho para prender a peça.', 'attach');
+        add(3000, { gancho: plan.liftFrom }, 'Içando a peça.');
+        add(6000, { giro: plan.to.giro, tele: plan.to.tele, gancho: plan.liftTo }, 'Movendo a peça sobre o veículo.');
+        add(3000, { gancho: plan.lowerTo }, 'Descendo a peça sobre o veículo.', 'release');
+        operation.auto = { cargo, plan, frames, next: 1, startedAt: performance.now() };
+        setCraneAutoControls(operation, true);
+        applyCraneAutoFrame(operation, zero);
+        const bounds = getTransportBounds(operation.crane).union(getTransportBounds(operation.vehicle));
+        bounds.union(bounds.clone().translate(new THREE.Vector3(0, 0, 25)));
+        operation.cargo.forEach(item => bounds.union(new THREE.Box3().setFromObject(item.object)));
+        frameFleetYard(operation, bounds);
+    } catch (error) {
+        console.error('Não foi possível iniciar a operação automática:', error);
+        const message = error.message || 'Não foi possível iniciar a operação automática.';
+        if (operation.auto) stopCraneAuto(operation, message);
+        else craneMessage.textContent = message;
+    }
+});
+
+async function openCraneOperation() {
+    craneDialog.showModal();
+    craneStatus.textContent = 'Carregando o guindaste, o veículo e as cargas…';
+    craneMessage.textContent = 'Centralize o gancho entre 1 e 5 m acima do topo da peça.';
+    craneCargoSelect.replaceChildren();
+    craneCargoSelect.disabled = false;
+    craneAttach.disabled = true;
+    craneRelease.disabled = true;
+    craneAuto.disabled = true;
+    Object.values(craneInputs).forEach(input => { input.value = '0'; });
+    let operation;
+    try {
+        if (activeCargaTab === 'tubos') {
+            throw new Error('A simulação de guindaste usa peças das abas Cargas ou Cargas Gerais; selecione uma carga antes de iniciar.');
+        }
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#eef2f6');
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        craneContainer.prepend(renderer.domElement);
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        limitOrbitToGround(controls, camera);
+        operation = { scene, renderer, camera, controls, active: true, frame: 0, textures: [], cargo: [] };
+        craneOperation = operation;
+        operation.resize = () => {
+            const width = craneContainer.clientWidth;
+            const height = craneContainer.clientHeight;
+            if (!width || !height) return;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        };
+        window.addEventListener('resize', operation.resize);
+        operation.resize();
+        addVehicleSceneLights(scene);
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 1 }));
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        const grid = new THREE.GridHelper(200, 200, 0xcbd5e1, 0xe2e8f0);
+        grid.position.y = 0.01;
+        scene.add(grid);
+
+        const model = new THREE.Group();
+        const vehicle = new THREE.Group();
+        const cargo = new THREE.Group();
+        model.add(vehicle, cargo);
+        scene.add(model);
+        const context = {
+            group: vehicle, loadGroup: cargo, includeLoads: true, operationCargo: operation.cargo,
+            wheels: [], textures: operation.textures, isActive: () => operation.active
+        };
+        const tr = currentTrailer;
+        const [, craneSource] = await Promise.all([
+            draw3D(tr, inputs.posicao.value, isMesaOnlyVehicle(tr), context),
+            loadCraneModel()
+        ]);
+        if (!operation.active) return;
+        if (!operation.cargo.length) throw new Error('Adicione uma carga que caiba no veículo antes de iniciar a simulação.');
+        model.scale.setScalar(1 / 3);
+        model.updateMatrixWorld(true);
+        const vehicleBounds = getTransportBounds(vehicle);
+        if (vehicleBounds.isEmpty()) throw new Error('O veículo não possui geometria 3D.');
+        const center = vehicleBounds.getCenter(new THREE.Vector3());
+        model.position.set(-center.x, -vehicleBounds.min.y, -center.z);
+        model.updateMatrixWorld(true);
+        const placedVehicleBounds = getTransportBounds(vehicle);
+        operation.vehicle = vehicle;
+        operation.vehicleBounds = placedVehicleBounds.clone();
+        operation.vehicleStart = vehicle.position.clone();
+        operation.vehicleWheels = context.wheels;
+        let nextZ = placedVehicleBounds.min.z;
+        operation.cargo.forEach((item, index) => {
+            const { object, carga } = item;
+            const bounds = new THREE.Box3().setFromObject(object);
+            if (bounds.isEmpty()) throw new Error(`A peça ${index + 1} não possui geometria 3D.`);
+            item.plannedPosition = object.getWorldPosition(new THREE.Vector3());
+            const size = bounds.getSize(new THREE.Vector3());
+            const boundsCenter = bounds.getCenter(new THREE.Vector3());
+            const target = object.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(
+                placedVehicleBounds.min.x - 2 - size.x / 2 - boundsCenter.x,
+                -bounds.min.y,
+                nextZ + size.z / 2 - boundsCenter.z
+            ));
+            nextZ += size.z + 0.5;
+            item.groundPosition = target.clone();
+            object.position.copy(cargo.worldToLocal(target));
+            const option = document.createElement('option');
+            option.value = String(index);
+            option.textContent = `${index + 1}. ${getCargoLabel(carga.type)}`;
+            craneCargoSelect.appendChild(option);
+        });
+        const crane = craneSource.clone(true);
+        crane.traverse(node => { node.userData.sharedResource = true; });
+        scene.add(crane);
+        crane.rotation.y = Math.PI / 2;
+        crane.updateMatrixWorld(true);
+        const chassis = crane.getObjectByName('guindaste_chassi');
+        if (!chassis) throw new Error('O modelo do guindaste não contém o chassi.');
+        const chassisBounds = new THREE.Box3().setFromObject(chassis);
+        if (chassisBounds.isEmpty()) throw new Error('Não foi possível localizar o chassi do guindaste.');
+        crane.position.set(
+            placedVehicleBounds.max.x + 6.5 - chassisBounds.min.x,
+            0,
+            (placedVehicleBounds.min.z + placedVehicleBounds.max.z - chassisBounds.min.z - chassisBounds.max.z) / 2
+        );
+        crane.updateMatrixWorld(true);
+        operation.crane = crane;
+        operation.craneStart = crane.position.clone();
+        operation.parts = createCraneRig(crane);
+        operation.sling = new THREE.Group();
+        const slingGeometry = new THREE.CylinderGeometry(0.035, 0.035, 1, 8);
+        const slingMaterial = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.75 });
+        for (let index = 0; index < 4; index++) {
+            operation.sling.add(new THREE.Mesh(slingGeometry, slingMaterial));
+        }
+        operation.sling.visible = false;
+        scene.add(operation.sling);
+        updateCraneOperation();
+        const sceneBounds = getTransportBounds(model).union(getTransportBounds(crane));
+        frameFleetYard(operation, sceneBounds);
+        craneAttach.disabled = false;
+        craneAuto.disabled = false;
+        craneStatus.textContent = '';
+        const animate = now => {
+            if (!operation.active) return;
+            operation.frame = requestAnimationFrame(animate);
+            if (operation.auto) {
+                try {
+                    updateCraneAuto(operation, now);
+                } catch (error) {
+                    console.error('Erro durante a operação automática:', error);
+                    stopCraneAuto(operation, 'A operação automática foi interrompida. Continue pelos comandos manuais.');
+                }
+            }
+            controls.update();
+            renderer.render(scene, camera);
+        };
+        operation.frame = requestAnimationFrame(animate);
+    } catch (error) {
+        console.error('Erro ao iniciar a operação do guindaste:', error);
+        if (!operation || operation.active) craneStatus.textContent = error.message || 'Não foi possível iniciar a operação.';
+    }
+}
+
+function closeCraneOperation() {
+    if (craneOperation) disposeFleetYard(craneOperation);
+    craneOperation = null;
+    if (craneDialog.open) craneDialog.close();
+    document.getElementById('open_crane_operation').focus();
+}
+
+document.getElementById('open_crane_operation').addEventListener('click', openCraneOperation);
+document.getElementById('close_crane_operation').addEventListener('click', closeCraneOperation);
+craneDialog.addEventListener('cancel', event => { event.preventDefault(); closeCraneOperation(); });
+craneDialog.addEventListener('close', () => {
+    if (!craneDialog.open && craneOperation) closeCraneOperation();
+});
+
 function renderTubeResults(tube) {
     const format = (value, digits = 0) => Number(value).toLocaleString('pt-BR', {
         minimumFractionDigits: digits,
@@ -4757,17 +5325,17 @@ function analyzeTubesAndDraw(tr, isCarreta) {
         tube.weightT === null ||
         tube.warnings.length > 0;
 
-    els.resAltTotal.textContent = totalHeight.toFixed(2);
+    els.resAltTotal.textContent = totalHeight.toFixed(2).replace('.', ',');
     els.avisoAlt.textContent = totalHeight > 4.4 ? 'Excesso de altura!' : 'Altura total da carreta + tubos';
     els.avisoAlt.className = `text-[10px] mt-1 font-semibold ${totalHeight > 4.4 ? 'text-red-600' : 'text-slate-500'}`;
-    els.resExcLat.textContent = excessWidth.toFixed(2);
-    els.resCompTotal.textContent = `de ${tr.mesa.toFixed(2)}m (carroceria)`;
-    els.resCompUso.textContent = `${lengthUsage.toFixed(2)}m usados`;
+    els.resExcLat.textContent = excessWidth.toFixed(2).replace('.', ',');
+    els.resCompTotal.textContent = `de ${tr.mesa.toFixed(2).replace('.', ',')} m (carroceria)`;
+    els.resCompUso.textContent = `${lengthUsage.toFixed(2).replace('.', ',')} m usados`;
     els.barComp.style.width = `${Math.min(100, lengthPercent)}%`;
     els.barComp.className = `h-full transition-all duration-500 ${lengthPercent > 100 ? 'bg-red-500' : 'bg-blue-500'}`;
     els.resCompUso.className = `text-[10px] font-bold ${lengthPercent > 100 ? 'text-red-600' : 'text-blue-700'}`;
-    els.resPesoTotal.textContent = `de ${tube.trailerCapacityT.toFixed(1)}t`;
-    els.resPesoUso.textContent = tube.weightT === null ? 'Peso não informado' : `${tube.weightT.toFixed(2)}t total`;
+    els.resPesoTotal.textContent = `de ${tube.trailerCapacityT.toFixed(1).replace('.', ',')} t`;
+    els.resPesoUso.textContent = tube.weightT === null ? 'Peso não informado' : `${tube.weightT.toFixed(2).replace('.', ',')} t total`;
     els.barPeso.style.width = `${Math.min(100, weightPercent)}%`;
     els.barPeso.className = `h-full transition-all duration-500 ${weightPercent > 100 ? 'bg-red-500' : 'bg-emerald-500'}`;
     els.resPesoUso.className = `text-[10px] font-bold ${weightPercent > 100 ? 'text-red-600' : 'text-emerald-700'}`;
@@ -4805,6 +5373,9 @@ function analyzeAndDraw() {
     const pos = inputs.posicao.value;
     const isCarreta = isMesaOnlyVehicle(tr);
     const spilloverAlert = document.getElementById('spillover_alert');
+    document.querySelector('.analysis-summary-card').classList.toggle(
+        'analysis-empty', activeCargaTab !== 'tubos' && composicaoCargas.length === 0
+    );
     if (activeCargaTab === 'tubos') {
         spilloverAlert.classList.add('hidden');
         document.getElementById('spillover_add_vehicle').classList.add('hidden');
@@ -4847,13 +5418,13 @@ function analyzeAndDraw() {
     
     if (totalLargMax > tr.w) { 
         reqAET = true;
-        aetMotivo = `Um ou mais blocos de carga (${totalLargMax.toFixed(2)}m) excedem a largura do veículo (${tr.w.toFixed(2)}m). `;
+        aetMotivo = `Um ou mais blocos de carga (${totalLargMax.toFixed(2).replace('.', ',')} m) excedem a largura do veículo (${tr.w.toFixed(2).replace('.', ',')} m). `;
         if (totalLargMax > 3.20) aetMotivo += `(Excede limite legal de 3.20m).`;
     } else if (isCarreta && totalLargMax > availableWidth) {
         if (usesGates) {
             aetMotivo = tr.paredesFixas
-                ? `Atenção: Algum bloco de carga (${totalLargMax.toFixed(2)}m) excede a largura interna da carroceria (${availableWidth.toFixed(2)}m). `
-                : `Atenção: Algum bloco de carga (${totalLargMax.toFixed(2)}m) excede a área útil entre as tampas (${availableWidth.toFixed(2)}m). Mude para "Sem tampas laterais". `;
+                ? `Atenção: Algum bloco de carga (${totalLargMax.toFixed(2).replace('.', ',')} m) excede a largura interna da carroceria (${availableWidth.toFixed(2).replace('.', ',')} m). `
+                : `Atenção: Algum bloco de carga (${totalLargMax.toFixed(2).replace('.', ',')} m) excede a área útil entre as tampas (${availableWidth.toFixed(2).replace('.', ',')} m). Mude para "Sem tampas laterais". `;
             alertClass = "bg-amber-50 border-amber-200 text-amber-800";
             iconColor = "text-amber-600";
         }
@@ -4861,7 +5432,7 @@ function analyzeAndDraw() {
 
     if (pesoTotal > tr.cap) {
         aetMotivo += aetMotivo ? " E " : "ALERTA: ";
-        aetMotivo += `O peso total somado (${pesoTotal.toFixed(2)}t) excede a capacidade do veículo (${tr.cap.toFixed(2)}t).`;
+        aetMotivo += `O peso total somado (${pesoTotal.toFixed(2).replace('.', ',')} t) excede a capacidade do veículo (${tr.cap.toFixed(2).replace('.', ',')} t).`;
         if (!reqAET) {
             alertClass = "bg-amber-50 border-amber-200 text-amber-800";
             iconColor = "text-amber-600";
@@ -4893,10 +5464,10 @@ function analyzeAndDraw() {
 
     const areaExcedida = [];
     if (!isCarreta && loadSequence.eixoComp > getPranchaAxleArea(tr).length) {
-        areaExcedida.push(`eixos (${loadSequence.eixoComp.toFixed(2)}m usados de ${getPranchaAxleArea(tr).length.toFixed(2)}m)`);
+        areaExcedida.push(`eixos (${loadSequence.eixoComp.toFixed(2).replace('.', ',')} m usados de ${getPranchaAxleArea(tr).length.toFixed(2).replace('.', ',')} m)`);
     }
     if (loadSequence.mesaComp > tr.mesa) {
-        areaExcedida.push(`mesa/berço (${loadSequence.mesaComp.toFixed(2)}m usados de ${tr.mesa.toFixed(2)}m)`);
+        areaExcedida.push(`mesa/berço (${loadSequence.mesaComp.toFixed(2).replace('.', ',')} m usados de ${tr.mesa.toFixed(2).replace('.', ',')} m)`);
     }
     if (areaExcedida.length) {
         aetMotivo += aetMotivo ? " " : "";
@@ -4919,16 +5490,16 @@ function analyzeAndDraw() {
     }
     
     const altTotal = baseH + maxAlt; 
-    els.resAltTotal.textContent = altTotal.toFixed(2);
+    els.resAltTotal.textContent = altTotal.toFixed(2).replace('.', ',');
     
     if (altTotal > 4.40) {
         reqAET = true;
         aetMotivo += aetMotivo ? " E a " : "A ";
-        aetMotivo += `altura total máxima (${altTotal.toFixed(2)}m) excede 4.40m.`;
+        aetMotivo += `altura total máxima (${altTotal.toFixed(2).replace('.', ',')} m) excede 4,40 m.`;
         els.avisoAlt.textContent = "Excesso de Altura!";
         els.avisoAlt.className = "text-[10px] mt-1 font-bold text-red-600";
     } else {
-        els.avisoAlt.textContent = "Dentro do gabarito (4.40m)";
+        els.avisoAlt.textContent = "Dentro do gabarito (4,40 m)";
         els.avisoAlt.className = "text-[10px] mt-1 font-semibold text-green-600";
     }
 
@@ -4954,37 +5525,37 @@ function analyzeAndDraw() {
 
     let excesso = (totalLargMax - tr.w) / 2;
     if (excesso <= 0) {
-        els.resExcLat.textContent = "0.00";
+        els.resExcLat.textContent = "0,00";
         document.getElementById('icon_excesso_lat').classList.replace('bg-red-100', 'bg-slate-100');
         document.getElementById('icon_excesso_lat').classList.replace('text-red-600', 'text-slate-400');
     } else {
-        els.resExcLat.textContent = excesso.toFixed(2);
+        els.resExcLat.textContent = excesso.toFixed(2).replace('.', ',');
         document.getElementById('icon_excesso_lat').classList.replace('bg-slate-100', 'bg-red-100');
         document.getElementById('icon_excesso_lat').classList.replace('text-slate-400', 'text-red-600');
     }
 
     let pctUso = (compTotalUsado / espacoDisponivel) * 100;
     els.resCompTotal.textContent = tr.bitrem
-        ? `de ${espacoDisponivel.toFixed(2)}m (inclui engate; pisos: ${tr.areaCargaTotal.toFixed(2)}m)`
-        : `de ${espacoDisponivel.toFixed(2)}m (${isCarreta ? 'carroceria' : pos})`;
-    els.resCompUso.textContent = `${compTotalUsado.toFixed(2)}m usados`;
+        ? `de ${espacoDisponivel.toFixed(2).replace('.', ',')} m (inclui engate; pisos: ${tr.areaCargaTotal.toFixed(2).replace('.', ',')} m)`
+        : `de ${espacoDisponivel.toFixed(2).replace('.', ',')} m (${isCarreta ? 'carroceria' : pos})`;
+    els.resCompUso.textContent = `${compTotalUsado.toFixed(2).replace('.', ',')} m usados`;
     
     if (pctUso > 100) {
         els.barComp.style.width = '100%'; els.barComp.className = "h-full bg-red-500 transition-all duration-500";
         els.resCompUso.className = "text-[10px] font-bold text-red-600";
-        els.resCompUso.textContent = `${compTotalUsado.toFixed(2)}m (EXCESSO TRAS.)`;
+        els.resCompUso.textContent = `${compTotalUsado.toFixed(2).replace('.', ',')} m (EXCESSO TRAS.)`;
     } else {
         els.barComp.style.width = `${pctUso}%`; els.barComp.className = "h-full bg-blue-500 transition-all duration-500";
         els.resCompUso.className = "text-[10px] font-bold text-blue-700";
     }
 
     let pctPeso = Number.isFinite(tr.cap) && tr.cap > 0 ? (pesoTotal / tr.cap) * 100 : 0;
-    els.resPesoTotal.textContent = Number.isFinite(tr.cap) ? `de ${tr.cap.toFixed(1)}t` : 'Capacidade não informada';
-    els.resPesoUso.textContent = `${pesoTotal.toFixed(2)}t total`;
+    els.resPesoTotal.textContent = Number.isFinite(tr.cap) ? `de ${tr.cap.toFixed(1).replace('.', ',')} t` : 'Capacidade não informada';
+    els.resPesoUso.textContent = `${pesoTotal.toFixed(2).replace('.', ',')} t total`;
     if (pctPeso > 100) {
         els.barPeso.style.width = '100%'; els.barPeso.className = "h-full bg-red-500 transition-all duration-500";
         els.resPesoUso.className = "text-[10px] font-bold text-red-600";
-        els.resPesoUso.textContent = `${pesoTotal.toFixed(2)}t (EXCESSO)`;
+        els.resPesoUso.textContent = `${pesoTotal.toFixed(2).replace('.', ',')} t (EXCESSO)`;
     } else {
         els.barPeso.style.width = `${pctPeso}%`; els.barPeso.className = "h-full bg-emerald-500 transition-all duration-500";
         els.resPesoUso.className = "text-[10px] font-bold text-emerald-700";
@@ -5682,7 +6253,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             }
             if (!comparison) {
                 if (!comparison) setVehicleModelStatus('');
-                frameVehicleView();
+                if (!mainCameraInteracting) frameVehicleView();
             }
         }).catch(error => {
             console.error(`Erro ao carregar o modelo ${tr.modelo}:`, error);
@@ -5690,7 +6261,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             if (comparison) throw error;
             setVehicleModelStatus('Não foi possível carregar o modelo 3D; exibindo uma carroceria simplificada.', true);
             drawRigidTruckFallback();
-            frameVehicleView();
+            if (!mainCameraInteracting) frameVehicleView();
         });
         modelPromises.push(promise);
     }
@@ -6001,7 +6572,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
             kingpin.name = 'trailer_kingpin';
             trailerGroup.add(object);
             if (comparison?.includeLoads) comparison.cab = object;
-            if (!comparison) frameVehicleView();
+            if (!comparison && !mainCameraInteracting) frameVehicleView();
         }
     }).catch(error => {
         console.error(`Erro ao carregar o cavalinho ${cabModelId}:`, error);
@@ -6577,7 +7148,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     }
 
     function drawLoadLashing(carga, x, y, z, width, height, length, deckHeight, plan, splitCoils) {
-        if (!plan) return;
+        if (!plan || comparison?.operationCargo) return;
         const group = new THREE.Group();
         group.position.set(x, y, z);
         group.name = 'amarração ilustrativa';
@@ -7489,11 +8060,13 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                     const eixoItem=baseItem.clone();
                     eixoItem.position.set(itemX,eixoY+layer*cH,eixoFrontZ-coilLength/2-rowOffset);
                     loadGroup.add(eixoItem);
+                    if (comparison?.operationCargo) comparison.operationCargo.push({ object: eixoItem, carga });
                     drawLoadLashing(carga, eixoItem.position.x, eixoItem.position.y, eixoItem.position.z, footprintW, cH, coilLength, eixoDeckY, lashing, true);
 
                     const mesaItem=baseItem.clone();
                     mesaItem.position.set(itemX,mesaY+layer*cH,mesaFrontZ-coilLength/2-rowOffset);
                     loadGroup.add(mesaItem);
+                    if (comparison?.operationCargo) comparison.operationCargo.push({ object: mesaItem, carga });
                     drawLoadLashing(carga, mesaItem.position.x, mesaItem.position.y, mesaItem.position.z, footprintW, cH, coilLength, hT, lashing, true);
                 }
             }
@@ -7505,6 +8078,7 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
                     const inst = baseItem.clone();
                     inst.position.set(itemX, loadY + layer * cH, itemZ);
                     loadGroup.add(inst);
+                    if (comparison?.operationCargo) comparison.operationCargo.push({ object: inst, carga });
                     if (!comparison && tr.modelo === 'munck') registerMunckCargo(inst, carga, lashing);
                     drawLoadLashing(carga, inst.position.x, inst.position.y, inst.position.z, footprintW, cH, footprintL, loadY - cH/2 - stackBaseHeight*S, lashing, false);
                     if (generalCargoByType.has(carga.type)) generalInstances.push(inst);
@@ -7748,8 +8322,11 @@ function draw3D(tr, pos, isCarreta, comparison = null, targetTrailerGroup = trai
     const compensacaoFrente = 0.5 * S;
     const centerZ = (isCarreta ? -mL/2 + shiftZ : -pL-mL/2 + shiftZ) + compensacaoFrente;
     
-    camera.position.set(totalLen*.35, 7*S, centerZ - totalLen*.5);
-    controls.target.set(0, 1.0*S, centerZ);
+    if (!mainCameraInitialized) {
+        camera.position.set(totalLen, totalLen * 0.3, centerZ - totalLen * 0.25);
+        controls.target.set(0, 1.0*S, centerZ);
+        mainCameraInitialized = true;
+    }
     camera.near=.1; camera.far=totalLen*8;
     camera.updateProjectionMatrix();
     controls.update();
@@ -8739,7 +9316,7 @@ function setCargaTab(tab) {
     els.tubeSummary.classList.toggle('hidden', !isTubes);
     document.getElementById('view_3d_title').textContent = isTubes
         ? 'Tubos sobre a carroceria (3D)'
-        : 'Vista 3D (Arraste e Role)';
+        : 'Vista 3D';
     document.getElementById('view_side_title').textContent = isTubes
         ? 'Perfil lateral dos tubos'
         : 'Perfil Lateral';
@@ -8906,6 +9483,14 @@ function setAccountControlsVisible(isSignedIn) {
     const accountActions = document.getElementById('account_actions');
     accountActions.classList.toggle('hidden', !isSignedIn || passwordRecoveryInProgress);
     accountActions.classList.toggle('flex', isSignedIn && !passwordRecoveryInProgress);
+    const cloudMenu = document.getElementById('cloud_menu');
+    const showAccount = isSignedIn && !passwordRecoveryInProgress;
+    cloudMenu.hidden = showAccount;
+    if (showAccount) cloudMenu.open = false;
+    if (passwordRecoveryInProgress) cloudMenu.open = true;
+    const status = document.getElementById('supabase_status');
+    if (showAccount) document.querySelector('.topbar-content').appendChild(status);
+    else document.querySelector('.cloud-panel').insertBefore(status, document.getElementById('auth_form'));
     const email = authenticatedUser?.email || '';
     const initials = email.split('@')[0]
         .split(/[._-]+/)
@@ -8915,7 +9500,7 @@ function setAccountControlsVisible(isSignedIn) {
         .join('')
         .toUpperCase() || '?';
     document.getElementById('account_initials').textContent = initials;
-    document.getElementById('account_initials').title = isSignedIn ? 'Conta conectada' : '';
+    document.getElementById('account_initials').title = isSignedIn ? email : '';
 }
 
 function setAuthBusy(isBusy) {
@@ -9673,6 +10258,63 @@ document.getElementById('plan_delete').addEventListener('click', async () => {
     } catch (error) {
         setSupabaseStatus(`Não foi possível excluir o planejamento: ${error.message}`, true);
     }
+});
+
+const workspace = document.querySelector('.cockpit-shell');
+document.getElementById('general_cargo_form').addEventListener('invalid', event => {
+    const section = event.target.closest('details');
+    if (section) section.open = true;
+}, true);
+document.querySelectorAll('.column-collapse').forEach(button => {
+    button.addEventListener('click', () => {
+        const collapsed = workspace.classList.toggle(`${button.dataset.column}-collapsed`);
+        button.setAttribute('aria-expanded', String(!collapsed));
+        const name = button.dataset.column === 'config' ? 'configuração' : 'análise';
+        button.setAttribute('aria-label', `${collapsed ? 'Expandir' : 'Recolher'} ${name}`);
+        button.textContent = button.dataset.column === 'config'
+            ? (collapsed ? '›' : '‹')
+            : (collapsed ? '‹' : '›');
+        requestAnimationFrame(() => { resizeMainView(); frameVehicleView(); });
+    });
+});
+
+document.querySelectorAll('[data-secondary]').forEach(button => {
+    button.addEventListener('click', () => {
+        document.querySelectorAll('[data-secondary]').forEach(tab => {
+            const active = tab === button;
+            tab.setAttribute('aria-selected', String(active));
+            document.getElementById(`secondary_panel_${tab.dataset.secondary}`)
+                .classList.toggle('secondary-inactive', !active);
+        });
+        requestAnimationFrame(() => draw2D(currentTrailer, inputs.posicao.value, isMesaOnlyVehicle(currentTrailer)));
+    });
+});
+
+function setMainViewDirection(x, y, z) {
+    const distance = Math.max(camera.position.distanceTo(controls.target), 1);
+    camera.position.copy(controls.target).add(new THREE.Vector3(x, y, z).normalize().multiplyScalar(distance));
+    frameVehicleView();
+}
+document.getElementById('view_reset').addEventListener('click', () => setMainViewDirection(1, 0.3, -0.25));
+document.querySelectorAll('[data-view]').forEach(button => {
+    button.addEventListener('click', () => {
+        if (button.dataset.view === 'front') setMainViewDirection(0, 0.15, 1);
+        else if (button.dataset.view === 'side') setMainViewDirection(1, 0.15, 0);
+        else setMainViewDirection(0.001, 1, 0);
+    });
+});
+document.getElementById('view_fullscreen').addEventListener('click', async () => {
+    try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.querySelector('.viewport-card').requestFullscreen();
+    } catch (error) {
+        console.error('Não foi possível expandir a vista 3D:', error);
+        setVehicleModelStatus('Não foi possível expandir a vista 3D neste navegador.', true);
+    }
+});
+document.addEventListener('fullscreenchange', () => {
+    document.getElementById('view_fullscreen').textContent = document.fullscreenElement ? 'Sair da tela cheia' : 'Expandir';
+    requestAnimationFrame(() => { resizeMainView(); frameVehicleView(); });
 });
 
 loadCabModel('scania_s_730').catch(error => {
