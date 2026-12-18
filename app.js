@@ -704,6 +704,10 @@ function hasCarretaContainerLockLayout(tr, isCarreta) {
     return isCarreta && [14, 15].includes(Number(tr?.mesa));
 }
 
+function hasRigidTruckContainerLockLayout(tr) {
+    return ['bitruck', 'truck', 'toco', 'munck'].includes(tr?.modelo);
+}
+
 function getBitremContainerLockLayout(bitrem) {
     const { stationPitch } = CARRETA_CONTAINER_LOCK_LAYOUT;
     const slotCount = Math.floor(bitrem.moduleLength / stationPitch);
@@ -728,12 +732,16 @@ function getCarretaContainerLockOffsets(tr, isCarreta) {
     }).flat();
 }
 
-function getCarretaContainerLockSlotCount(carga, tr, isCarreta) {
-    if (!isCarreta || (!tr.bitrem && !hasCarretaContainerLockLayout(tr, isCarreta))) return 0;
+function getLoadLockSlotCount(carga, tr, isCarreta) {
+    const hasLockLayout = tr.bitrem ||
+        hasCarretaContainerLockLayout(tr, isCarreta) ||
+        hasRigidTruckContainerLockLayout(tr);
+    if (!hasLockLayout) return 0;
+
     const model = generalCargoByType.get(carga.type);
+    const isMetalBoxOrCage = ['caixa_metalica', 'cesta_metalica', 'cesta'].includes(carga.type);
     const isContainerOrCage = isContainerLoad(carga.type) ||
-        carga.type === 'cesta_metalica' ||
-        carga.type === 'cesta' ||
+        isMetalBoxOrCage ||
         /cesta/i.test(model?.file || '');
     if (!isContainerOrCage) return 0;
 
@@ -752,7 +760,9 @@ function getCarretaContainerLockSlotCount(carga, tr, isCarreta) {
     const slotCount = requestedSlots || measuredSlots;
     if (!slotCount) return 0;
 
-    const minimumLength = slotCount === 1 ? 2.7 : slotCount === 2 ? 5.3 : 11.3;
+    const minimumLength = isMetalBoxOrCage
+        ? 2.7
+        : slotCount === 1 ? 2.7 : slotCount === 2 ? 5.3 : 11.3;
     const maximumLength = slotCount * CARRETA_CONTAINER_LOCK_LAYOUT.stationPitch;
     return length >= minimumLength && length <= maximumLength ? slotCount : 0;
 }
@@ -1703,6 +1713,37 @@ function prepareRigidVehicleGeometry(mesh, cfg) {
     return geometry;
 }
 
+const MUNCK_ARM_PART_NAMES = new Set(['munck_braco', 'munck_lanca', 'munck_telescopica']);
+
+function prepareMunckEquipment(root) {
+    const paintMaterial = material => {
+        const painted = material.clone();
+        painted.color.setHex(0xffc107);
+        painted.vertexColors = false;
+        if ('metalness' in painted) painted.metalness = 0.12;
+        if ('roughness' in painted) painted.roughness = 0.55;
+        if (painted.emissive) {
+            painted.emissive.setHex(0x302000);
+            painted.emissiveIntensity = 0.12;
+        }
+        painted.needsUpdate = true;
+        return painted;
+    };
+
+    root.traverse(child => {
+        if (!child.isMesh || !MUNCK_ARM_PART_NAMES.has(child.name)) return;
+        if (child.name === 'munck_lanca') {
+            child.geometry = child.geometry.clone();
+            child.geometry.scale(1.25, 1, 1);
+            child.geometry.computeBoundingBox();
+            child.geometry.computeBoundingSphere();
+        }
+        child.material = Array.isArray(child.material)
+            ? child.material.map(paintMaterial)
+            : paintMaterial(child.material);
+    });
+}
+
 // Remodela um caminhão 3D: a carroceria passa a ter exatamente o comprimento, a largura e a
 // altura de piso de `spec`, mantendo cabine e rodas com as proporções originais. O resultado
 // fica em metros, com a frente da carroceria em z = 0 e a traseira em z = -spec.mesa.
@@ -1925,6 +1966,7 @@ function buildRigidVehicle(source, cfg, spec, ivecoLogo) {
         equipment.scale.setScalar(scale * cfg.unit);
         munckRoots.forEach(node => {
             const part = node.clone(true);
+            prepareMunckEquipment(part);
             part.traverse(child => {
                 if (child.isMesh) {
                     child.castShadow = true;
@@ -2228,7 +2270,7 @@ function getGridMetrics(tr, carga, isCarreta, cComp = carga.comp) {
     const lockClearance = isCarreta && requiresLoadLockClearance(type, tr)
         ? getLoadStartClearance(type, tr)
         : 0;
-    const lockSlotCount = isCarreta ? getCarretaContainerLockSlotCount(carga, tr, isCarreta) : 0;
+    const lockSlotCount = getLoadLockSlotCount(carga, tr, isCarreta);
     const lockSlotSpan = lockSlotCount
         ? lockSlotCount * CARRETA_CONTAINER_LOCK_LAYOUT.stationPitch
         : 0;
@@ -2758,7 +2800,9 @@ function positionLoadAllocations(tr, isCarreta, allocations) {
         }];
     });
 
-    const mixedBoxes = packMixedBoxes(tr, isCarreta, loads, pos);
+    const mixedBoxes = loads.some(load => load.grid.lockSlotCount > 0)
+        ? null
+        : packMixedBoxes(tr, isCarreta, loads, pos);
     if (mixedBoxes) return { ...mixedBoxes, allocations };
 
     if (tr.bitrem) {
@@ -2825,6 +2869,49 @@ function positionLoadAllocations(tr, isCarreta, allocations) {
         });
         const mesaComp = loads.reduce((end, load) => Math.max(end, load.startOffset + load.grid.totalComp), 0);
         return { loads, totalComp: mesaComp, mesaComp, eixoComp: 0, allocations, valid };
+    }
+
+    if (hasRigidTruckContainerLockLayout(tr) && loads.some(load => load.grid.lockSlotCount > 0)) {
+        const stationPitch = CARRETA_CONTAINER_LOCK_LAYOUT.stationPitch;
+        const stationCount = Math.floor(tr.mesa / stationPitch);
+        const firstStation = (tr.mesa - stationCount * stationPitch) / 2;
+        const positionedLoadsByIndex = new Map();
+        let occupiedEnd = 0;
+
+        loads.forEach(load => {
+            const previousLoad = load.carga.colocarSobreAnterior &&
+                allocations[load.compositionIndex - 1] > 0
+                ? positionedLoadsByIndex.get(load.compositionIndex - 1)
+                : null;
+            if (previousLoad) {
+                load.startOffset = previousLoad.startOffset;
+                positionedLoadsByIndex.set(load.compositionIndex, load);
+                return;
+            }
+
+            if (load.grid.lockSlotCount) {
+                const lockGap = load.grid.lockSlotSpan - load.carga.comp;
+                const slotIndex = Math.max(0, Math.ceil(
+                    (occupiedEnd - firstStation - 1e-9) / stationPitch
+                ));
+                const stationOffset = firstStation + slotIndex * stationPitch;
+                load.startOffset = stationOffset + lockGap / 2;
+                load.grid.gap = lockGap;
+                load.grid.totalComp = load.grid.rows * load.grid.lockSlotSpan - lockGap / 2;
+                occupiedEnd = stationOffset + load.grid.rows * load.grid.lockSlotSpan;
+            } else {
+                load.startOffset = Math.max(occupiedEnd, load.clearance);
+                occupiedEnd = load.startOffset + load.grid.totalComp + load.grid.gap;
+            }
+            positionedLoadsByIndex.set(load.compositionIndex, load);
+        });
+
+        applyStackingPositions(loads, allocations);
+        const mesaComp = loads.reduce(
+            (maxEnd, load) => Math.max(maxEnd, load.startOffset + load.grid.totalComp),
+            0
+        );
+        return { loads, totalComp: mesaComp, mesaComp, eixoComp: 0, allocations };
     }
 
     if (isCarreta) {
@@ -3790,6 +3877,8 @@ const FLEET_YARD_MODELS = [
     ['caminhao_vuc_honda', 'VUC F350 Honda'],
     ['caminhao_toco', 'Caminhão Toco'],
     ['caminhao_truck', 'Caminhão Truck'],
+    ['caminhao_bitruck', 'Caminhão Bitruck'],
+    ['caminhao_munck', 'Caminhão Munck'],
     ['carreta_padrao', 'Carreta Padrão'],
     ['prancha_reb_7_0', 'Prancha Rebaixada (mesa de 7 m)'],
     ['bitrem_7', 'Bitrem 7 Eixos'],

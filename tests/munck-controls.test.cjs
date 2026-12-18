@@ -56,6 +56,10 @@ function setup() {
     });
     vm.runInContext(source.slice(source.indexOf('const munckControls ='),
         source.indexOf('function frameVehicleView(')), context);
+    const equipmentStart = source.indexOf('const MUNCK_ARM_PART_NAMES =');
+    const equipmentEnd = source.indexOf('// Remodela um caminhão 3D:', equipmentStart);
+    assert.ok(equipmentStart >= 0 && equipmentEnd > equipmentStart);
+    vm.runInContext(source.slice(equipmentStart, equipmentEnd), context);
     vm.runInContext(`
         this.makeRig = angle => {
             const names = ['patola_dir', 'patola_esq', 'patola_pe_dir', 'patola_pe_esq',
@@ -80,6 +84,50 @@ function setup() {
     `, context);
     return { context, element };
 }
+
+test('a lança intermediária é alongada sem alterar a geometria original e o braço fica amarelo', () => {
+    const { context } = setup();
+    const makeMaterial = () => {
+        const material = {
+            color: { value: 0, setHex(value) { this.value = value; } },
+            emissive: { value: 0, setHex(value) { this.value = value; } },
+            vertexColors: true,
+            metalness: 0.8,
+            roughness: 0.2,
+            emissiveIntensity: 0,
+            needsUpdate: false
+        };
+        material.clone = makeMaterial;
+        return material;
+    };
+    const makeMesh = name => {
+        const geometry = {
+            scales: [],
+            clone() { return { ...this, scales: [] }; },
+            scale(...values) { this.scales.push(values); },
+            computeBoundingBox() {},
+            computeBoundingSphere() {}
+        };
+        return { name, isMesh: true, geometry, material: makeMaterial() };
+    };
+    const boom = makeMesh('munck_braco');
+    const lanca = makeMesh('munck_lanca');
+    const telescopica = makeMesh('munck_telescopica');
+    const gancho = makeMesh('munck_gancho');
+    const root = { traverse: callback => [boom, lanca, telescopica, gancho].forEach(callback) };
+    const originalLancaGeometry = lanca.geometry;
+
+    context.prepareMunckEquipment(root);
+
+    assert.notEqual(lanca.geometry, originalLancaGeometry);
+    assert.deepEqual(lanca.geometry.scales, [[1.25, 1, 1]]);
+    for (const part of [boom, lanca, telescopica]) {
+        assert.equal(part.material.color.value, 0xffc107);
+        assert.equal(part.material.vertexColors, false);
+        assert.equal(part.material.needsUpdate, true);
+    }
+    assert.equal(gancho.material.color.value, 0);
+});
 
 test('patolas e articulações seguem os comandos e gancho desce na vertical mesmo com braço girado', () => {
     const { context } = setup();
