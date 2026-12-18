@@ -4637,12 +4637,175 @@ const CRANE_OUTRIGGERS = ['dianteira_dir', 'dianteira_esq', 'traseira_dir', 'tra
 let craneOperation = null;
 let craneModelPromise = null;
 
+function fixCraneBodyGeometry(model) {
+    const deck = model.getObjectByName('guindaste_deck_branco');
+    const strips = model.getObjectByName('guindaste_cubos_faixas');
+    if (!deck?.geometry?.index || !strips?.geometry?.index) {
+        throw new Error('O modelo do guindaste não contém as geometrias da carroceria.');
+    }
+
+    const deckGeometry = deck.geometry.clone();
+    const positions = deckGeometry.getAttribute('position');
+    const indices = [];
+    let removed = 0;
+    for (let i = 0; i < deckGeometry.index.count; i += 3) {
+        const triangle = [0, 1, 2].map(offset => deckGeometry.index.getX(i + offset));
+        const isSpareCover = triangle.every(index => {
+            const x = positions.getX(index), y = positions.getY(index), z = positions.getZ(index);
+            return x >= -0.176 && x <= 1.276 && y >= 2.139 && y <= 2.221 && z >= 0.244 && z <= 1.196;
+        });
+        if (isSpareCover) removed++;
+        else indices.push(...triangle);
+    }
+    if (removed !== 12) throw new Error('Não foi possível identificar a placa sobre o estepe do guindaste.');
+    deckGeometry.setIndex(indices);
+    deck.geometry = deckGeometry;
+
+    const stripGeometry = strips.geometry.clone();
+    const stripPositions = stripGeometry.getAttribute('position');
+    const near = (value, target) => Math.abs(value - target) < 0.001;
+    const vertices = [];
+    for (let i = 0; i < stripPositions.count; i++) {
+        const x = stripPositions.getX(i), y = stripPositions.getY(i), z = stripPositions.getZ(i);
+        if ((near(x, -6.8) || near(x, 7)) &&
+            (near(y, 1.17) || near(y, 1.51)) &&
+            (near(Math.abs(z), 1.4) || near(Math.abs(z), 1.44))) vertices.push(i);
+    }
+    if (vertices.length !== 16) throw new Error('Não foi possível identificar as faixas laterais do guindaste.');
+    vertices.forEach(index => {
+        const z = stripPositions.getZ(index);
+        stripPositions.setZ(index, z - Math.sign(z) * 0.02);
+    });
+    stripPositions.needsUpdate = true;
+    strips.geometry = stripGeometry;
+}
+
+function addCraneVisualDetails(model) {
+    const body = model.getObjectByName('guindaste_chassi');
+    const turret = model.getObjectByName('guindaste_giro');
+    const head = model.getObjectByName('lanca_cabeca');
+    if (!body || !turret || !head) throw new Error('O modelo do guindaste não contém as peças necessárias para os detalhes.');
+
+    const dark = new THREE.MeshStandardMaterial({ color: 0x20272b, roughness: 0.76, metalness: 0.18 });
+    const rubber = new THREE.MeshStandardMaterial({ color: 0x171b1e, roughness: 0.94 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xa2abb0, roughness: 0.48, metalness: 0.55 });
+    const polished = new THREE.MeshStandardMaterial({ color: 0xc3cbd0, roughness: 0.28, metalness: 0.7 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x253b48, roughness: 0.22, metalness: 0.12 });
+    const lamp = new THREE.MeshStandardMaterial({ color: 0xe7eff1, roughness: 0.32, metalness: 0.1 });
+    const amber = new THREE.MeshStandardMaterial({ color: 0xf6a217, roughness: 0.4 });
+
+    const box = (parent, material, size, position) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+        mesh.position.set(...position);
+        parent.add(mesh);
+        return mesh;
+    };
+    const cylinder = (parent, material, radius, length, position) => {
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 20), material);
+        mesh.position.set(...position);
+        parent.add(mesh);
+        return mesh;
+    };
+
+    const details = new THREE.Group();
+    details.name = 'guindaste_detalhes_visuais';
+    model.add(details);
+    const boltGeometry = new THREE.CylinderGeometry(0.027, 0.027, 0.02, 8);
+    const bolts = new THREE.InstancedMesh(boltGeometry, polished, 64);
+    const boltTransform = new THREE.Object3D();
+    boltTransform.rotation.x = Math.PI / 2;
+    let boltIndex = 0;
+    details.add(bolts);
+    box(details, dark, [0.09, 0.72, 2.42], [-7.53, 2.51, 0]);
+    box(details, glass, [0.10, 0.60, 2.26], [-7.59, 2.53, 0]);
+    box(details, dark, [0.07, 0.07, 2.05], [-7.66, 2.22, 0]);
+    [-0.55, 0.55].forEach(z => {
+        const wiper = box(details, dark, [0.035, 0.035, 0.86], [-7.67, 2.26, z]);
+        wiper.rotation.x = z < 0 ? -0.12 : 0.12;
+    });
+    box(details, dark, [0.15, 0.42, 1.72], [-7.59, 1.54, 0]);
+    [-0.13, 0, 0.13].forEach(y => box(details, steel, [0.025, 0.025, 1.48], [-7.68, 1.54 + y, 0]));
+    box(details, dark, [0.20, 0.22, 2.65], [-7.58, 1.04, 0]);
+    [-1, 1].forEach(side => {
+        box(details, dark, [0.12, 0.26, 0.60], [-7.61, 1.28, side * 0.99]);
+        box(details, lamp, [0.13, 0.17, 0.43], [-7.68, 1.30, side * 0.97]);
+        box(details, amber, [0.14, 0.12, 0.10], [-7.69, 1.30, side * 1.20]);
+        box(details, dark, [0.40, 0.20, 0.09], [-6.25, 2.36, side * 1.41]);
+        box(details, dark, [0.35, 0.07, 0.07], [-6.72, 2.72, side * 1.43]);
+        box(details, dark, [0.20, 0.36, 0.10], [-6.89, 2.68, side * 1.49]);
+        box(details, steel, [1.35, 0.09, 0.11], [-0.20, 0.72, side * 1.43]);
+        box(details, steel, [1.35, 0.09, 0.11], [-0.20, 1.06, side * 1.43]);
+        [-0.75, 0.35].forEach(x => box(details, steel, [0.09, 0.42, 0.11], [x, 0.89, side * 1.43]));
+        [-5.1, -3.5, 3.5, 5.1].forEach(x => {
+            const z = side * 1.46;
+            const rim = cylinder(details, steel, 0.32, 0.035, [x, 0.625, z]);
+            rim.rotation.x = Math.PI / 2;
+            const hub = cylinder(details, dark, 0.13, 0.045, [x, 0.625, z + side * 0.025]);
+            hub.rotation.x = Math.PI / 2;
+            for (let bolt = 0; bolt < 8; bolt++) {
+                const angle = bolt * Math.PI / 4;
+                boltTransform.position.set(
+                    x + Math.cos(angle) * 0.22, 0.625 + Math.sin(angle) * 0.22, z + side * 0.026
+                );
+                boltTransform.updateMatrix();
+                bolts.setMatrixAt(boltIndex++, boltTransform.matrix);
+            }
+        });
+    });
+
+    [-0.36, -0.12, 0.12, 0.36].forEach(z => {
+        const pulley = cylinder(head, rubber, 0.25, 0.18, [0.18, 0.28, z]);
+        pulley.rotation.x = Math.PI / 2;
+        const axle = cylinder(head, steel, 0.07, 0.19, [0.18, 0.28, z]);
+        axle.rotation.x = Math.PI / 2;
+    });
+
+    const hydraulicGeometry = new THREE.CylinderGeometry(1, 1, 1, 16);
+    const originalHydraulic = model.getObjectByName('guindaste_cilindro_elevacao');
+    if (originalHydraulic) originalHydraulic.visible = false;
+    [-1, 1].forEach(side => {
+        const assembly = new THREE.Group();
+        assembly.name = `guindaste_hidraulico_visual_${side}`;
+        assembly.userData.side = side;
+        const barrel = new THREE.Mesh(hydraulicGeometry, dark);
+        barrel.name = 'barrel';
+        const rod = new THREE.Mesh(hydraulicGeometry, polished);
+        rod.name = 'rod';
+        assembly.add(barrel, rod);
+        turret.add(assembly);
+    });
+}
+
+function updateCraneHydraulics(parts) {
+    if (!parts.hydraulics) return;
+    const boom = parts.lanca_secao_1.object;
+    boom.updateMatrix();
+    parts.hydraulics.forEach(assembly => {
+        const side = assembly.userData.side;
+        const start = new THREE.Vector3(-1.6, 0.42, side * 0.55);
+        const end = new THREE.Vector3(2.6, -0.48, side * 0.55).applyMatrix4(boom.matrix);
+        const direction = end.clone().sub(start);
+        const length = direction.length();
+        direction.normalize();
+        const orientation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+        const barrel = assembly.getObjectByName('barrel');
+        barrel.position.copy(start).addScaledVector(direction, length * 0.26);
+        barrel.quaternion.copy(orientation);
+        barrel.scale.set(0.16, length * 0.52, 0.16);
+        const rod = assembly.getObjectByName('rod');
+        rod.position.copy(start).addScaledVector(direction, length * 0.73);
+        rod.quaternion.copy(orientation);
+        rod.scale.set(0.09, length * 0.54, 0.09);
+    });
+}
+
 function loadCraneModel() {
     if (!craneModelPromise) {
         craneModelPromise = loadCompressedGlb(
             './modelos/guindaste-sany.glb.bin',
             './caminhões/guindaste_sany_stc1100t6.glb'
         ).then(model => {
+            fixCraneBodyGeometry(model);
             const materials = new Map();
             model.traverse(node => {
                 if (!node.isMesh) return;
@@ -4676,6 +4839,8 @@ function loadCraneModel() {
                 );
                 inner.add(bridge);
             });
+            addCraneVisualDetails(model);
+            updateCraneHydraulics(createCraneRig(model));
             return model;
         });
         craneModelPromise.catch(() => { craneModelPromise = null; });
@@ -4691,7 +4856,7 @@ function createCraneRig(model) {
         'guindaste_giro', ...Array.from({ length: 6 }, (_, index) => `lanca_secao_${index + 1}`),
         'guindaste_cabo', 'guindaste_moitao'
     ];
-    return Object.fromEntries(names.map(name => {
+    const parts = Object.fromEntries(names.map(name => {
         const object = model.getObjectByName(name);
         if (!object) throw new Error(`O modelo do guindaste não contém a peça ${name}.`);
         return [name, {
@@ -4699,6 +4864,12 @@ function createCraneRig(model) {
             rotation: object.rotation.clone(), scale: object.scale.clone()
         }];
     }));
+    if (typeof parts.guindaste_giro.object.getObjectByName === 'function') {
+        parts.hydraulics = [-1, 1].map(side =>
+            parts.guindaste_giro.object.getObjectByName(`guindaste_hidraulico_visual_${side}`));
+        if (parts.hydraulics.some(part => !part)) throw new Error('Não foi possível localizar os cilindros visuais do guindaste.');
+    }
+    return parts;
 }
 
 function applyCranePose(parts, values) {
@@ -4719,6 +4890,7 @@ function applyCranePose(parts, values) {
         const section = parts[`lanca_secao_${index}`];
         section.object.position.x = section.position.x + values.tele / 5;
     }
+    updateCraneHydraulics(parts);
     const hook = parts.guindaste_moitao;
     hook.object.rotation.z = hook.rotation.z - angle;
     hook.object.parent.updateWorldMatrix(true, false);

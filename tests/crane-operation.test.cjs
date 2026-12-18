@@ -58,6 +58,62 @@ test('modelo fornecido contém todas as peças exigidas pelo guindaste', () => {
     assert.ok(parts.guindaste_moitao);
 });
 
+test('remove somente a placa do estepe e afasta as faixas laterais sobrepostas', () => {
+    const binaryOffset = 20 + model.readUInt32LE(12) + 8;
+    function readAccessor(index) {
+        const accessor = gltf.accessors[index];
+        const view = gltf.bufferViews[accessor.bufferView];
+        const offset = binaryOffset + (view.byteOffset || 0) + (accessor.byteOffset || 0);
+        const length = accessor.count * (accessor.type === 'VEC3' ? 3 : 1);
+        return Array.from({ length }, (_, i) => accessor.componentType === 5126
+            ? model.readFloatLE(offset + i * 4) : model.readUInt32LE(offset + i * 4));
+    }
+    class Geometry {
+        constructor(indices, positions) {
+            this.indices = indices;
+            this.positions = positions;
+            this.index = { count: indices.length, getX: i => this.indices[i] };
+        }
+        clone() { return new Geometry([...this.indices], [...this.positions]); }
+        getAttribute() {
+            return {
+                count: this.positions.length / 3,
+                getX: i => this.positions[i * 3],
+                getY: i => this.positions[i * 3 + 1],
+                getZ: i => this.positions[i * 3 + 2],
+                setZ: (i, z) => { this.positions[i * 3 + 2] = z; }
+            };
+        }
+        setIndex(indices) { this.indices = indices; this.index.count = indices.length; }
+    }
+    function mesh(name) {
+        const node = gltf.nodes.find(item => item.name === name);
+        const primitive = gltf.meshes[node.mesh].primitives[0];
+        return { geometry: new Geometry(readAccessor(primitive.indices), readAccessor(primitive.attributes.POSITION)) };
+    }
+    const deck = mesh('guindaste_deck_branco');
+    const strips = mesh('guindaste_cubos_faixas');
+    const originalDeck = deck.geometry;
+    const originalStrips = strips.geometry;
+    const originalStripPositions = [...originalStrips.positions];
+    const context = vm.createContext({});
+    const start = source.indexOf('function fixCraneBodyGeometry(');
+    const end = source.indexOf('function addCraneVisualDetails(', start);
+    assert.ok(start >= 0 && end > start);
+    vm.runInContext(source.slice(start, end), context);
+    context.fixCraneBodyGeometry({
+        getObjectByName: name => ({ guindaste_deck_branco: deck, guindaste_cubos_faixas: strips })[name]
+    });
+
+    assert.equal(deck.geometry.indices.length, originalDeck.indices.length - 36);
+    assert.deepEqual(Array.from(deck.geometry.indices), originalDeck.indices.slice(0, -36));
+    const changed = strips.geometry.positions.filter((value, i) => value !== originalStrips.positions[i]);
+    assert.equal(changed.length, 16);
+    changed.forEach(value => assert.ok(Math.abs(Math.abs(value) - 1.38) < 0.001 ||
+        Math.abs(Math.abs(value) - 1.42) < 0.001));
+    assert.deepEqual(originalStrips.positions, originalStripPositions);
+});
+
 test('patolas abrem para lados opostos e a lança estende cinco seções', () => {
     const { context, parts } = setup();
     const values = { patolas: 4, pes: 0.5, giro: 90, elevacao: 30, tele: 25, gancho: 6 };
@@ -88,6 +144,54 @@ test('moitão desce verticalmente com diferentes inclinações da lança', () =>
         const angle = Math.PI / 72 + elevation * Math.PI / 180;
         assert.ok(Math.abs(x * Math.cos(angle) - y * Math.sin(angle)) < 1e-9);
         assert.ok(Math.abs(x * Math.sin(angle) + y * Math.cos(angle) + 10) < 1e-9);
+    }
+});
+
+test('cilindros visuais acompanham a elevação sem se desconectar da lança', () => {
+    class Vector {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        clone() { return new Vector(this.x, this.y, this.z); }
+        copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
+        sub(v) { this.x -= v.x; this.y -= v.y; this.z -= v.z; return this; }
+        length() { return Math.hypot(this.x, this.y, this.z); }
+        normalize() { const n = this.length(); this.x /= n; this.y /= n; this.z /= n; return this; }
+        addScaledVector(v, n) { this.x += v.x * n; this.y += v.y * n; this.z += v.z * n; return this; }
+        applyMatrix4(m) {
+            const x = this.x * Math.cos(m.angle) - this.y * Math.sin(m.angle) + 0.75;
+            this.y = this.x * Math.sin(m.angle) + this.y * Math.cos(m.angle) + 1.62;
+            this.x = x;
+            return this;
+        }
+    }
+    class Quaternion {
+        setFromUnitVectors(up, direction) { this.direction = direction.clone(); return this; }
+        copy(other) { this.direction = other.direction.clone(); return this; }
+    }
+    const component = () => ({
+        position: new Vector(), quaternion: new Quaternion(),
+        scale: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } }
+    });
+    const cylinders = [-1, 1].map(side => {
+        const barrel = component(), rod = component();
+        return { userData: { side }, getObjectByName: name => name === 'barrel' ? barrel : rod };
+    });
+    const boom = { matrix: { angle: 0 }, updateMatrix() {} };
+    const context = vm.createContext({ THREE: { Vector3: Vector, Quaternion } });
+    const start = source.indexOf('function updateCraneHydraulics(');
+    const end = source.indexOf('function loadCraneModel(', start);
+    assert.ok(start >= 0 && end > start);
+    vm.runInContext(source.slice(start, end), context);
+    for (const angle of [0, Math.PI / 3]) {
+        boom.matrix.angle = angle;
+        context.updateCraneHydraulics({ hydraulics: cylinders, lanca_secao_1: { object: boom } });
+        cylinders.forEach(assembly => {
+            const barrel = assembly.getObjectByName('barrel');
+            const rod = assembly.getObjectByName('rod');
+            const base = barrel.position.clone().addScaledVector(barrel.quaternion.direction, -barrel.scale.y / 2);
+            const tip = rod.position.clone().addScaledVector(rod.quaternion.direction, rod.scale.y / 2);
+            assert.ok(base.sub(new Vector(-1.6, 0.42, assembly.userData.side * 0.55)).length() < 1e-9);
+            assert.ok(tip.sub(new Vector(2.6, -0.48, assembly.userData.side * 0.55).applyMatrix4(boom.matrix)).length() < 1e-9);
+        });
     }
 });
 
